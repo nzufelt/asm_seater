@@ -2,6 +2,24 @@
 
 Requirements settled in conversation. Ordered by what is needed first: Nick sets the order.
 
+## 0. Urgent, from Nick's meeting with his colleague (2026-12-01)
+
+Do before anything else below. Decisions settled with Nick the same day:
+
+- **Poster: no labels beside rows.** Seats widen until every run of **2 or more** seats holds its
+  full name and count inside its bar (the "longest short bar" sets the width); the map then
+  scales to fit as before, and rows stretch vertically as before. One-seat runs would need seats
+  ~3× wider (a third of the print size), so their text shrinks to fit instead.
+- **Poster: the balcony gets its own page**, sized like Kemper: halfway between the main floor's
+  scale and filling its own sheet, centred. Three pages: main floor, balcony, Kemper or JBH.
+- **Alpha list: no PG column.** Four columns, 9th–12th; PG and 12th/PG count as 12th.
+- **Alpha list: less white space.** Tighter lines so the text prints larger. Output **both**
+  layouts for now: one column per grade, and two columns per grade.
+- **Row audits on the working map (screen only).** Rows of the chapel main floor and Kemper's side
+  blocks (Rows 1–6 and 15–20) get a warning when the row is **full and** either holds 3 or more
+  advisories or has an advisory with a single seat in it. (Rule: at least two people per
+  advisory per row, at most two advisories per row; see item 4, Hard planner constraints.)
+
 ## 1. Printed map / poster: iterate with Nick (urgent, raised 2026-12-01)
 
 **Done 2026-12-01, approved by Nick after five rounds of marked-up printouts.** What the poster
