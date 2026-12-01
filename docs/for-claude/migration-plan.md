@@ -157,6 +157,12 @@ can update when the default rooms change (see `docs/for-nick/changing-default-se
 
 ## 3. Deploy to GitHub Pages
 
+**Done 2026-12-01.** Live at https://nzufelt.github.io/asm_seater/. Before the first push, the
+real-name check found real names in one inherited help-text line; all commits were rewritten to
+remove it (see `docs/for-nick/privacy.md`). `.nojekyll` makes Pages serve files unchanged. On the
+live site: modules and the JSON layout load, `canWriteFiles` and `canPickFolder` are true, and
+`test.html` passes 97 of 97. Owner guide: `docs/for-nick/publishing.md`.
+
 Nick enables Pages in the repo settings; you prepare whatever config the build needs.
 Pages serves https, which matters: the File System Access API (Save writing back to the same
 file, and the working-folder picker) works there and does not in the artifact iframe.
