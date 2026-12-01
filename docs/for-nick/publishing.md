@@ -20,7 +20,9 @@ it is name-free by design. Real seating files never go in the repo (see `privacy
    ```
 
    then open http://localhost:8000/test.html and wait for "All checks passed".
-2. **If the change touches help text or docs, run the real-name check.** Run
+2. **If real names could plausibly appear, run the real-name check**: help text or docs you
+   wrote or pasted, anything copied or derived from the real files, or a change to the
+   anonymizer. (Text Claude wrote from scratch does not need it.) Run
    `scripts/prepare-name-check.sh`, then open `tools/anonymize.html`, choose your real files and
    `name-check/everything-published.txt`, and click "Check for real names". Look through the lines
    it shows. It once caught real names in inherited help text (see `privacy.md`).

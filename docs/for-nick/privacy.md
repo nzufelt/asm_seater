@@ -69,8 +69,10 @@ How it was handled:
   pushed.
 
 The lesson: "examples use invented names" was the intent, but one example matched real people.
-**Run the real-name check before any push that adds or changes help text or docs**, not only
-before the first push.
+**Run the real-name check before any push where real names could plausibly appear**: help text
+or docs you wrote or pasted, anything copied or derived from the real files, or a change to the
+anonymizer. Text Claude writes from scratch cannot contain names it has never seen, so it does
+not need the check.
 
 ## On GitHub Pages and private repositories
 
