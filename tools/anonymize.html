@@ -175,9 +175,13 @@ const Anon = (() => {
   // Words that would identify someone if they appeared in the output.
   function realTokensOf(c) {
     const names = [...c.displays, ...c.renameTargets].map(parseName);
-    const iniTokens = new Set([...c.initials, ...names.map(p => p.ini).filter(Boolean)].map(x => x.toLowerCase()));
+    // Only true one- or two-letter initials are exempt; an initial field holding "Mary" is a name.
+    const isShortIni = x => /^[A-Z][a-z]?$/.test(x);
+    const iniTokens = new Set([...c.initials].filter(isShortIni).concat(names.map(p => p.ini).filter(Boolean))
+                              .map(x => x.toLowerCase()));
     const out = new Set();
     for (const p of names) tokens(p.sur).forEach(t => out.add(t));
+    for (const x of c.initials) tokens(x).forEach(t => { if (!iniTokens.has(t)) out.add(t); });
     // Ids are built from "initial + surname"; the initial part alone identifies nobody.
     for (const id of c.ids) tokens(id).forEach(t => { if (!iniTokens.has(t)) out.add(t); });
     // Format vocabulary, not names: reserved-block ids start with "reserved-", and these words are
@@ -187,7 +191,7 @@ const Anon = (() => {
   }
 
   /* ---------- one attempt at an order-preserving set of replacements ---------- */
-  function buildMaps(c, rand, pool) {
+  function buildMaps(c, rand, pool, stats) {
     // Ids: sequential, in the same sorted order as the real ids.
     const idMap = new Map();
     [...c.ids].sort().forEach((id, i) => idMap.set(id, "adv-" + String(i + 1).padStart(3, "0")));
@@ -206,11 +210,18 @@ const Anon = (() => {
       seconds.forEach((s, j) => sigma.set(f + s, lam[i] + tau[j]));
       if (iniSet.has(f)) sigma.set(f, lam[i]);
     });
+    // The app stores the initial field as free text (roster import takes any "initial" or "first"
+    // column; the Edit dialog stores what is typed), so "J.", "jb" or a whole first name can occur.
+    // Those get invented letters of the same shape: capitals stay capitals, punctuation is kept.
+    const pick = letters => () => letters[Math.floor(rand() * letters.length)];
+    const oddIni = new Map();
+    for (const x of c.initials) if (!sigma.has(x))
+      oddIni.set(x, x.replace(/\p{Lu}/gu, pick(UPPER)).replace(/\p{Ll}/gu, pick(LOWER)));
 
-    // Surnames: order-preserving map into the invented pool. Same real surname -> same invented one.
+    // Surnames of initialled names: order-preserving map into the invented pool.
+    // Same real surname -> same invented one. Names with no initial are placed separately below.
     const surSet = new Set();
     names.forEach(p => { if (p.ini) surSet.add(p.sur); });
-    [...c.renameTargets].map(parseName).forEach(p => surSet.add(p.sur));
     const surs = [...surSet].sort(cmp);
     const chosen = sampleSorted(pool, surs.length, rand);
     if (!chosen) throw new Error("Not enough invented surnames for this many advisors.");
@@ -221,30 +232,49 @@ const Anon = (() => {
     const nameMap = new Map();
     const mapName = p => (p.ini ? sigma.get(p.ini) + p.sep + mu.get(p.sur) : mu.get(p.sur));
     const disp = [...c.displays].sort(cmp);
-    for (const d of disp) { const p = parseName(d); if (p.ini || mu.has(p.sur)) nameMap.set(d, mapName(p)); }
-    // Names with no initial (reserved blocks, mostly): pick an invented word that sorts between its neighbours.
-    for (let i = 0; i < disp.length; i++) {
-      const d = disp[i];
-      if (nameMap.has(d)) continue;
-      let lo = null, hi = null;
-      for (let j = i - 1; j >= 0; j--) if (nameMap.has(disp[j])) { lo = nameMap.get(disp[j]); break; }
-      for (let j = i + 1; j < disp.length; j++) if (nameMap.has(disp[j])) { hi = nameMap.get(disp[j]); break; }
-      const k = spare.findIndex(w => (lo === null || cmp(lo, w) < 0) && (hi === null || cmp(w, hi) < 0));
-      if (k < 0) return null;
-      nameMap.set(d, spare[k]);
-      spare = spare.slice(0, k).concat(spare.slice(k + 1));
+    for (const d of disp) { const p = parseName(d); if (p.ini) nameMap.set(d, mapName(p)); }
+    // Names with no initial: take each run of consecutive ones in sorted order, and choose all of
+    // its invented words at once, already sorted, from the words that fit between the run's
+    // neighbours. Choosing them together is what guarantees room for every name in the run.
+    for (let i = 0; i < disp.length; ) {
+      if (nameMap.has(disp[i])) { i++; continue; }
+      let j = i;
+      while (j < disp.length && !nameMap.has(disp[j])) j++;
+      const lo = i > 0 ? nameMap.get(disp[i - 1]) : null;
+      const hi = j < disp.length ? nameMap.get(disp[j]) : null;
+      const fits = spare.filter(w => (lo === null || cmp(lo, w) < 0) && (hi === null || cmp(w, hi) < 0)).sort(cmp);
+      if (fits.length < j - i) { stats.gap++; return null; }
+      const pick = sampleSorted(fits, j - i, rand);
+      pick.forEach((w, k) => nameMap.set(disp[i + k], w));
+      const taken = new Set(pick);
+      spare = spare.filter(w => !taken.has(w));
+      i = j;
     }
-    for (const t of c.renameTargets) if (!nameMap.has(t)) nameMap.set(t, mapName(parseName(t)));
-    return { idMap, sigma, mu, nameMap };
+    // Rename targets that are not already a display name have no ordering constraint.
+    for (const t of c.renameTargets) {
+      if (nameMap.has(t)) continue;
+      const p = parseName(t);
+      if (p.ini) nameMap.set(t, mapName(p));
+      else { if (!spare.length) { stats.gap++; return null; } nameMap.set(t, spare[0]); spare = spare.slice(1); }
+    }
+    return { idMap, sigma, oddIni, mu, nameMap };
   }
 
   // Does sorting by invented display give the same order as sorting by real display, in every list?
-  function orderPreserved(c, maps) {
+  // On failure, records in stats which kinds of name were out of order (counts only, no names).
+  function orderPreserved(c, maps, stats) {
     for (const list of c.advLists) {
-      const real = list.slice().sort((a, b) => cmp(a.display || "", b.display || "")).map(a => maps.idMap.get(a.id));
+      const realSorted = list.slice().sort((a, b) => cmp(a.display || "", b.display || ""));
+      const real = realSorted.map(a => maps.idMap.get(a.id));
       const inv = list.map(a => ({ id: maps.idMap.get(a.id), d: a.display ? maps.nameMap.get(a.display) : "" }))
                       .sort((a, b) => cmp(a.d, b.d)).map(x => x.id);
-      if (real.join("\n") !== inv.join("\n")) return false;
+      if (real.join("\n") !== inv.join("\n")) {
+        const k = real.findIndex((id, i) => id !== inv[i]);
+        const kind = a => (a && a.display && parseName(a.display).ini ? "initialled" : "plain");
+        const pair = [kind(realSorted[k]), kind(realSorted[k + 1])].sort().join(" vs ");
+        stats.order[pair] = (stats.order[pair] || 0) + 1;
+        return false;
+      }
     }
     return true;
   }
@@ -253,7 +283,7 @@ const Anon = (() => {
   function build(doc, batches, maps, realTokens, dropped) {
     const id = x => maps.idMap.get(x);
     const nm = x => maps.nameMap.get(x);
-    const ini = x => (!x ? "" : (maps.sigma.get(x) ?? ""));
+    const ini = x => (!x ? "" : (maps.sigma.get(x) ?? maps.oddIni.get(x) ?? ""));
     const safeKey = k => (/^[A-Za-z]{1,30}$/.test(k) && !realTokens.has(k.toLowerCase())) ? k : "(field)";
     const drop = (obj, allowed, where) => {
       for (const k of Object.keys(obj || {})) if (!allowed.includes(k)) dropped.add(where + "." + safeKey(k));
@@ -281,6 +311,10 @@ const Anon = (() => {
         case "rotate": return { kind: "rotate", outIds: (r.outIds || []).map(id), inIds: (r.inIds || []).map(id) };
       }
     };
+    // Saved versions store requests and steps as sentences (legacy addChangeSet gets
+    // reqs.map(reqText) and steps.map(s => s.t)). Sentences can hold names, and the app
+    // only counts them, so each becomes "" and the count is kept.
+    const sentence = (x, fn) => typeof x === "string" ? "" : fn(x);
     const step = (s, where) => {
       drop(s, ALLOWED.step, where);
       const o = { t: "", why: "" };
@@ -291,8 +325,8 @@ const Anon = (() => {
       const w = "changeSets[]";
       drop(cs, ALLOWED.changeSet, w);
       const o = { id: csIds.get(cs.id), term: cs.term || "", detail: "", at: cs.at,
-        requests: (cs.requests || []).map(r => req(r, w + ".requests[]")),
-        steps: (cs.steps || []).map(s => step(s, w + ".steps[]")),
+        requests: (cs.requests || []).map(r => sentence(r, x => req(x, w + ".requests[]"))),
+        steps: (cs.steps || []).map(s => sentence(s, x => step(x, w + ".steps[]"))),
         chapelLowers: (cs.chapelLowers || []).map(id) };
       if (cs.snap) {
         drop(cs.snap, ALLOWED.snap, w + ".snap");
@@ -370,9 +404,14 @@ const Anon = (() => {
       if (o.length !== b.requests.length) P.push("scenario " + b.key + ": request count differs");
       b.requests.forEach((r, i) => { if (o[i] && o[i].kind !== r.kind) P.push("scenario " + b.key + ": a request kind differs"); });
     }
-    // Shared surnames stay shared; different surnames stay different.
+    // Among initialled names, shared surnames stay shared and different ones stay different.
+    // (A plain name gets its own invented word even if an initialled name shares its surname:
+    // that is what keeps the alphabetical order achievable.)
+    const invNames = [...maps.nameMap.values()].map(s => s.toLowerCase());
+    if (new Set(invNames).size !== invNames.length) P.push("two different names became the same invented one");
     const surOf = new Map();
     for (const [real, inv] of maps.nameMap) {
+      if (!parseName(real).ini) continue;
       const a = parseName(real).sur, b = parseName(inv).sur;
       if (surOf.has(a) && surOf.get(a) !== b) P.push("a shared surname was split into two invented ones");
       surOf.set(a, b);
@@ -401,15 +440,24 @@ const Anon = (() => {
     const c = collect(doc, batches);
     const real = realTokensOf(c);
     const pool = inventedPool(real);
+    const withIni = [...c.displays].filter(d => parseName(d).ini).length;
+    notes.push(withIni + " display names have an initial, " + (c.displays.size - withIni) + " don't; " +
+               c.renameTargets.size + " rename targets; " + pool.length + " invented surnames available.");
+    const stats = { gap: 0, order: {} };
     let maps = null, attempts = 0;
     try {
       while (!maps && attempts < 500) {
-        const m = buildMaps(c, rng(seed * 1000003 + attempts), pool);
+        const m = buildMaps(c, rng(seed * 1000003 + attempts), pool, stats);
         attempts++;
-        if (m && orderPreserved(c, m)) maps = m;
+        if (m && orderPreserved(c, m, stats)) maps = m;
       }
     } catch (e) { failures.push(e.message); return result; }
-    if (!maps) { failures.push("Could not find invented names that keep the same alphabetical order (tried 500 times). Try another seed."); return result; }
+    if (!maps) {
+      failures.push("Could not find invented names that keep the same alphabetical order (tried 500 times).");
+      failures.push("Why, across those attempts: " + stats.gap + "× not enough invented words to fit between two neighbours; " +
+        (Object.entries(stats.order).map(([k, n]) => n + "× " + k + " names out of order").join("; ") || "no ordering mismatches") + ".");
+      return result;
+    }
 
     const dropped = new Set();
     const built = build(doc, batches, maps, real, dropped);
@@ -425,6 +473,13 @@ const Anon = (() => {
     notes.push(c.advLists[0].length + " advisories in the current seating; " + (c.advLists.length - 1) + " saved versions.");
     notes.push(c.displays.size + " distinct display names, " + maps.mu.size + " surnames replaced.");
     notes.push(maps.sigma.size + " distinct initials, " + iniChanged + " changed to a different letter.");
+    if (maps.oddIni.size) {
+      // Shape only (X = capital, x = lowercase), so the line is safe to share.
+      const shapes = {};
+      for (const x of maps.oddIni.keys()) { const s = x.replace(/\p{Lu}/gu, "X").replace(/\p{Ll}/gu, "x"); shapes[s] = (shapes[s] || 0) + 1; }
+      notes.push(maps.oddIni.size + " initial value(s) aren't a plain one- or two-letter initial, replaced with invented letters of the same shape: " +
+        Object.entries(shapes).map(([s, n]) => "“" + s + "” ×" + n).join(", ") + ".");
+    }
     notes.push(c.ids.size + " ids replaced.");
     for (const b of batches) notes.push("Scenario " + b.key + ": " + b.requests.length + " requests.");
     notes.push("Found an order-preserving set of names on attempt " + attempts + ".");
@@ -558,7 +613,78 @@ function selfTest() {
   check("Refuses a layout-only file", !bad.ok && bad.failures.length > 0);
   const badKind = Anon.anonymize(clone(doc), [{ key: "Z", requests: [{ kind: "mystery", who: "Alvarez" }] }], 1);
   check("Refuses a request kind it doesn't understand", !badKind.ok);
+
+  // Most names without initials, as a roster imported with no Initial column produces.
+  const bare = bareSample();
+  const rb = Anon.anonymize(clone(bare.doc), clone(bare.batches), 1);
+  check("Works when most names have no initial (60 of them)", rb.ok, rb.failures.join(" | "));
+  if (rb.out) {
+    const Bb = rb.out.baseline;
+    check("…alphabetical order unchanged", order(bare.doc.advisories) === order(Bb.advisories));
+    check("…and in the saved version", order(bare.doc.changeSets[0].snap.advisories) === order(Bb.changeSets[0].snap.advisories));
+    const renamed = Bb.advisories[bare.doc.advisories.findIndex(a => a.display === "Okonkwo")];
+    check("…plain-surname rename target matches the new invented name", Bb.changeSets[0].requests[0].to === renamed.display);
+    check("…no sample name left outside layout", Anon.scanLeaks(rb.out, new Set(bare.words)).leaks.length === 0);
+  }
+
+  // A version saved the way the real app saves one: requests and steps as sentences.
+  const sv = clone(doc);
+  sv.changeSets.push({ id: "csdef456", term: "Winter 2027", detail: "", at: 1764547300000,
+    requests: ["Rename R. Alvarez to R. Ferreira", "Row 12: one chair added, 6 seats to 7"],
+    steps: ["One seat from K. Alvarez to M. Delacroix", "Row 12: one chair added, 6 seats to 7", "Swap whole blocks: Ng → Hall"],
+    chapelLowers: [], snap: clone(doc.changeSets[0].snap) });
+  const rs = Anon.anonymize(sv, clone(batches), 1);
+  check("Saved version with sentence steps and requests anonymizes", rs.ok, rs.failures.join(" | "));
+  if (rs.out) {
+    const c2 = rs.out.baseline.changeSets[1];
+    check("…sentences emptied, counts kept", c2.steps.length === 3 && c2.requests.length === 2 &&
+      [...c2.steps, ...c2.requests].every(x => x === ""), JSON.stringify([c2.steps, c2.requests]));
+    check("…no sample name left outside layout", Anon.scanLeaks(rs.out, words).leaks.length === 0);
+  }
+
+  // The initial field is free text in the app: "J.", "jb", or a whole first name.
+  const od = clone(doc);
+  od.advisories[2].initial = "J."; od.advisories[3].initial = "jb"; od.advisories[4].initial = "Mary";
+  const ro = Anon.anonymize(od, clone(batches), 1);
+  check("Unusual initial values anonymize", ro.ok, ro.failures.join(" | "));
+  if (ro.out) {
+    const shape = x => x.replace(/[A-Z]/g, "X").replace(/[a-z]/g, "x");
+    const got = [2, 3, 4].map(i => ro.out.baseline.advisories[i].initial);
+    check("…each keeps its shape and is replaced", got.map(shape).join() === "X.,xx,Xxxx" &&
+      got.join() !== "J.,jb,Mary", got.join(", "));
+    check("…a first name in the initial field is not left anywhere",
+      Anon.scanLeaks(ro.out, new Set([...words, "mary"])).leaks.length === 0);
+    check("…report lists the shapes", ro.notes.some(n => n.includes("“Xxxx” ×1")), ro.notes.join(" / "));
+  }
   return T;
+}
+
+// 60 surnames with no initial, two initialled names sharing a surname with a bare one,
+// and a rename to a plain surname (the shape the docs' batch-file example uses).
+function bareSample() {
+  const heads = ["Bel","Cor","Dan","Fal","Gil","Hen","Jor","Kal","Lem","Mor"];
+  const tails = ["ard","en","ton","ville","ani","ez"];
+  const advisories = [], assignments = {}, words = [];
+  let seat = 0;
+  for (const h of heads) for (const t of tails) {
+    const name = h + t, id = name.toLowerCase();
+    words.push(id);
+    advisories.push({ id, display: name, type: "advisory", count: 2, grade: "10th" });
+    assignments["MF-A|" + (2 + Math.floor(seat / 10)) + "|" + (seat % 10)] = id; seat++;
+  }
+  advisories.push({ id: "r-belard", display: "R. Belard", initial: "R", type: "advisory", count: 2, grade: "11th" });
+  advisories.push({ id: "t-morez", display: "T. Morez", initial: "T", type: "advisory", count: 2, grade: "11th" });
+  assignments["MF-A|9|0"] = "r-belard"; assignments["MF-A|9|1"] = "t-morez";
+  const before = advisories.map(a => ({ ...a }));
+  const current = advisories.map(a => a.id === "danen" ? { ...a, display: "Okonkwo" } : { ...a });
+  const doc = { version: 4, kind: "seating", title: "t", venues: [], areas: {}, advisories: current, assignments,
+    changeSets: [{ id: "cs1", term: "Fall 2026", detail: "", at: 0,
+      requests: [{ kind: "rename", id: "danen", to: "Okonkwo" }], steps: [], chapelLowers: [],
+      snap: { advisories: before, assignments: { ...assignments }, areas: {} } }],
+    currentSet: "cs1" };
+  const batches = [{ key: "B", requests: [{ kind: "rename", id: "kalez", to: "Delacroix" },
+                                          { kind: "move", from: "belard", to: "morez", n: 1 }] }];
+  return { doc, batches, words: words.concat(["okonkwo", "delacroix"]) };
 }
 
 /* ============================================================
