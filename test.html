@@ -312,20 +312,26 @@ async function posterChecks(N, html) {
     JSON.stringify(pages));
   check("poster: 24×36 is the default size", doc.querySelector('option[value="poster"]').selected);
 
-  // Names: every run shows its full name (initial dropped, never trimmed) and count inside its own
-  // bar. No labels beside rows, no bare counts, no shortened names.
+  // Names (Nick, 2026-12-01): every run of 3+ seats shows its full name (initial dropped, never
+  // trimmed) and count inside its own bar, at least at the base size. A run of 1-2 seats either
+  // joins the same advisory's run in the next row (one bridge, no label) or keeps its own label.
   const S = N.get("S"), runsOf = N.get("runsOf"), advById = N.get("advById"), inPlan = N.get("areaInPlan");
   const want = [];
   for (const [id, a] of Object.entries(S.areas)) if (inPlan(id)) for (const r of a.rows)
-    for (const run of runsOf(id, r)) want.push(advById(run.id).display.replace(/^[A-Z][a-z]?\.\s*/, "") + " " + run.n);
-  const shown = [...doc.querySelectorAll(".run")].map(e => e.textContent).filter(Boolean);
-  check("poster: every run is labelled with its full name and count, once",
-    JSON.stringify([...want].sort()) === JSON.stringify([...shown].sort()),
-    `${want.length} runs, ${shown.length} labels; missing: ${want.filter(x => !shown.includes(x)).slice(0, 5).join(", ")}`);
+    for (const run of runsOf(id, r)) want.push({ txt: advById(run.id).display.replace(/^[A-Z][a-z]?\.\s*/, "") + " " + run.n, n: run.n });
+  const bars = [...doc.querySelectorAll(".run")];
+  const shown = bars.map(e => e.textContent).filter(Boolean);
+  const longs = want.filter(x => x.n >= 3).map(x => x.txt);
+  check("poster: every run of 3+ seats is labelled with its full name and count",
+    longs.every(t => shown.includes(t)), `missing: ${longs.filter(t => !shown.includes(t)).slice(0, 5).join(", ")}`);
+  const unlabelled = bars.filter(e => !e.textContent).length, bridges = doc.querySelectorAll(".bridge").length;
+  check("poster: every unlabelled short run is joined to its neighbour by exactly one bridge",
+    unlabelled === bridges && bars.length === want.length && shown.length + unlabelled === want.length,
+    `${want.length} runs, ${shown.length} labelled, ${unlabelled} unlabelled, ${bridges} bridges`);
   check("poster: no labels beside rows", !doc.querySelector(".olab"));
-  const bars = [...doc.querySelectorAll(".run")].map(e => ({ n: +e.textContent.match(/(\d+)$/)[1], shrunk: /font-size/.test(e.getAttribute("style")) }));
-  check("poster: seats are wide enough that every run of 2+ seats shows its name at full size",
-    bars.every(b => b.n < 2 || !b.shrunk), `${bars.filter(b => b.n >= 2 && b.shrunk).length} of ${bars.filter(b => b.n >= 2).length} shrunk`);
+  const small = bars.filter(e => e.textContent && +e.textContent.match(/(\d+)$/)[1] >= 3 && parseFloat(e.style.fontSize) < 8.5);
+  check("poster: every run of 3+ seats shows its name at the base size or larger", small.length === 0,
+    small.slice(0, 3).map(e => e.textContent).join(", "));
   check("poster: every coloured bar uses dark text",
     [...doc.querySelectorAll(".run")].every(e => !/color:#ffffff/i.test(e.getAttribute("style"))));
 
@@ -333,6 +339,11 @@ async function posterChecks(N, html) {
   const f = document.createElement("iframe"); f.style.cssText = "position:absolute;left:-10000px;width:1200px;height:800px";
   await new Promise(r => { f.onload = r; f.srcdoc = html; document.body.appendChild(f); });
   const W = (36 - 0.7) * 96, H = (24 - 0.7) * 96;
+  const fp = f.contentDocument.querySelector(".page"), z1 = fp.style.zoom; fp.style.zoom = 1;
+  const centres = [...fp.querySelectorAll(".band")].map(b => [...b.querySelectorAll(".block")].map(x => { const r = x.getBoundingClientRect(); return Math.round(r.left + r.width / 2); }).join(" "));
+  fp.style.zoom = z1;
+  check("poster: main floor wings and benches are centred on their blocks",
+    centres.length === 3 && centres.every(c => c === centres[1]), JSON.stringify(centres));
   const pg = [...f.contentDocument.querySelectorAll(".page")].map(p => {
     const z = parseFloat(p.style.zoom), w = p.offsetWidth * z, h = p.offsetHeight * z;
     return { z: +z.toFixed(3), rh: parseFloat(p.style.getPropertyValue("--rh")), w: +(w / W).toFixed(3), h: +(h / H).toFixed(3),
