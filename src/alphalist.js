@@ -1,7 +1,7 @@
 // The printable alpha list.
-import {compareDoc, diffFor, diffSummary, rowsFor} from "./main.js";
 import {S} from "./state.js";
 import {esc, gradeCmp, gradesOf} from "./util.js";
+import {compareDoc, diffFor, diffSummary, rowsFor} from "./versions.js";
 
 export let alphaWin=null;
 

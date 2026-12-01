@@ -1,9 +1,9 @@
 // The batch planner: requests, boundary graph, chains, cycles, rotation.
 import {buildDocs, cardFingerprint, run} from "./cards.js";
 import {gradeKey} from "./colors.js";
-import {chapelLowerIds} from "./main.js";
 import {dirty, S} from "./state.js";
 import {advById, key, plural} from "./util.js";
+import {chapelLowerIds} from "./versions.js";
 
 
 /* ============================ planner ============================ */

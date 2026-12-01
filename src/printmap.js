@@ -2,9 +2,10 @@
 import {run} from "./cards.js";
 import {BRAND, BRAND_NAME, COLORS, GRADE_LABEL, gradeKey} from "./colors.js";
 import {isChair, planLabel, planVenues, runsOf, seatsInPlan} from "./layout.js";
-import {compareDoc, diffFor, shortName} from "./main.js";
+import {shortName} from "./main.js";
 import {S} from "./state.js";
 import {advById, esc, key} from "./util.js";
+import {compareDoc, diffFor} from "./versions.js";
 
 
 /* ============================ printable map ============================ */
