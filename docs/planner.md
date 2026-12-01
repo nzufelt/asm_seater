@@ -107,7 +107,7 @@ working on the rotation and confirm a rewrite does not reproduce any of the thre
 
 ## Known-good results to regression-test against
 
-Using the Fall 2026 baseline:
+Measured with the legacy app on the real Fall 2026 file, before John Barry Hall was seated:
 
 - one student between two adjacent advisories → 1 card
 - a batch of three changes (two moves plus a rename) → 2 cards total
@@ -115,3 +115,25 @@ Using the Fall 2026 baseline:
 - Scenario C (19 changes) → 21 moves, 43 cards, no warnings
 
 If a rewrite changes these materially, something regressed.
+
+### Synthetic fixtures
+
+Tests run on synthetic copies in `test/fixtures/`, made with `tools/anonymize.html`: invented
+names, real seats, counts, grades and alphabetical order. Two exist, from two states of the
+same term. Numbers below are from the legacy app's `planBatch` and `cardsChangedBy`.
+
+| Scenario | `fall-2026-v1.js` | `fall-2026-v2.js` |
+|---|---|---|
+| A (13 changes) | 14 moves, 10 cards | 15 moves, 10 cards, 1 warning |
+| B (11 changes) | 13 moves, 11 cards | 15 moves, 13 cards |
+| C (19 changes) | 21 moves, 43 cards | 21 moves, 43 cards, 1 warning |
+
+- **v1** is from the stale file the numbers above were measured on (John Barry Hall empty, two
+  saved versions). It reproduces A and C exactly, which is what shows the anonymizer preserves
+  planner behaviour. Keep it: it is the only fixture tied to an independently recorded answer.
+- **v2** is from the up-to-date file (John Barry Hall seated, five saved versions). Its numbers
+  are a baseline recorded from the legacy app, not independently checked. The A and C warnings
+  are each one advisory boxed in and short by one seat: the scenarios were written against the
+  emptier v1 seating. Reporting that is correct behaviour, not a regression.
+- The one-student and three-change cases above name no advisories, so they cannot be replayed
+  on either fixture yet.
