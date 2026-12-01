@@ -47,6 +47,31 @@ Generate a synthetic roster — same shape, same counts, same grade distribution
 names — and rebuild the three scenarios against it. Then the repo has test data that proves
 the planner works without exposing anybody.
 
+## What happened before the first push (2026-12-01)
+
+The real-name check (`scripts/prepare-name-check.sh`, then "Check for real names" in
+`tools/anonymize.html`) found **one line of help text containing real names**. It had been there
+since the very first commit, in `legacy/index.html`, and was carried into `index.html` and then
+`src/help.js`. Nothing had been pushed, so it was never public.
+
+How it was handled:
+
+- Nick replaced the names with invented ones himself. Claude never saw them: it located the line
+  by position and handled it only through files, never displaying it.
+- With Nick's decision (the "don't rewrite history" rule exists to protect what is already
+  public, and nothing was), every one of the 46 commits was rewritten to carry the corrected line,
+  using `git filter-branch`. Git's backup of the old history was then erased, so the old line is
+  in no git object on Nick's Mac. Scratch copies were deleted and the old line was confirmed absent
+  from the repo, temp folders and Claude's own files and transcripts.
+- Every commit ID changed. Docs were updated; old commit **messages** still mention the IDs they
+  had before, so an ID quoted in an old message may not match.
+- The check is run again on the rewritten history, and must come back clean, before anything is
+  pushed.
+
+The lesson: "examples use invented names" was the intent, but one example matched real people.
+**Run the real-name check before any push that adds or changes help text or docs**, not only
+before the first push.
+
 ## On GitHub Pages and private repositories
 
 Worth knowing even though it does not apply here, because the common assumption is wrong:
