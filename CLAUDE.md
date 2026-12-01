@@ -7,31 +7,54 @@ calls. Vanilla ES modules and one CSS file. Keep it that way unless there is a r
 
 Advisor surnames must not enter this repository or its history. The real files live outside
 the repo, in a shared folder. `.gitignore` covers them by pattern; `scripts/check-no-names.sh`
-is the actual guard — run it before any commit that touches data or docs.
+is the actual guard. It runs on every commit as a pre-commit hook (`scripts/install-hooks.sh`
+installs it after a fresh clone). It blocks by file name and shape; it cannot see names. For that
+there is the real-name check Nick runs (see `docs/for-nick/working-with-claude.md` for when).
 
 Safe to commit: `data/ASM_seat_layout.json` (rooms only), everything in `docs/`, the app
 itself. Examples in docs and help text use invented names — keep it that way.
 
-If real names ever land in a commit, say so immediately rather than trying to rewrite history.
+If real names ever land in a commit, say so immediately. Rewriting history is Nick's decision,
+not yours; it was done once, before the first push (see `docs/for-nick/privacy.md`).
 
 ## Commands
 
 ```
 python3 -m http.server 8000      # serve locally; ES modules do not load from file://
 python3 scripts/serve.py         # same, caching off: use this for test.html, or it may run stale files
-open http://localhost:8000/test.html   # planner regression checks, in the browser
-scripts/check-no-names.sh        # privacy guard
+open http://localhost:8000/test.html   # the regression checks, in the browser
+scripts/check-no-names.sh        # privacy guard (also runs on every commit)
+scripts/prepare-name-check.sh    # gathers what a push would publish, for Nick's real-name check
 ```
 
 No Node, no npm, no build step, no package.json. Tests are a plain HTML page that imports the
 modules and prints pass/fail. Keep it that way — the owner does not run a toolchain, and
 GitHub Pages serves these files as they are.
 
+## Branches
+
+**Work on `dev`.** `main` is the stable version GitHub Pages publishes
+(https://nzufelt.github.io/asm_seater/). Commit and push to `dev` freely; merge `dev` into
+`main` (fast-forward only) and push `main` only when Nick says to publish. See
+`docs/for-nick/publishing.md`.
+
+## How the code is organised
+
+`index.html` (markup), `styles/app.css`, and ES modules in `src/`. The rules that keep it working
+(shared state behind setters in `state.js`, load-time code only in `main.js`, the default layout
+from `data/ASM_seat_layout.json`) are in `docs/for-claude/decisions.md`, "Architecture". Follow
+them for new code.
+
 ## What proves a change
 
-`test.html` runs the planner against the known-good numbers in `docs/for-claude/planner.md`. Any change to `src/planner.js`,
-`src/layout.js` or the card builders must be checked against them before you report done.
-`legacy/index.html` is a frozen copy of the working app and is the oracle for the module split.
+`test.html` must stay all green. It runs the frozen original (`legacy/index.html`) and the app
+side by side on the synthetic fixtures in `test/fixtures/` and requires identical output: planner,
+pew cards byte for byte, alpha list, rendered page, dialogs, 19 interactions. It also checks the
+planner numbers in `docs/for-claude/planner.md` and the agreed poster behaviour.
+
+When a change alters output **on purpose**, record an explicit exception in `test.html` with the
+reason and check the new behaviour instead (as for the printed map). Never loosen a comparison
+silently. Show a test can fail before trusting it passing.
 
 ## Boundaries you cannot infer from the code
 
@@ -59,7 +82,7 @@ How Nick likes to work, the privacy workflow, and what earlier sessions learned 
 ## Where things are explained
 
 `docs/README.md` indexes everything. Technical docs are in `docs/for-claude/` (domain-model,
-file-formats, planner, decisions, backlog, open-questions). Owner-facing guides
-are in `docs/for-nick/` (privacy, changing-default-seats, publishing, working-with-claude); keep those in plain language, and
-update them when a change alters what the owner does. Read what the task needs; do not load
-them all.
+file-formats, planner, decisions, backlog, open-questions). Owner-facing guides are in
+`docs/for-nick/` (privacy, changing-default-seats, publishing, working-with-claude); keep those in
+plain language, and update them when a change alters what the owner does. Read what the task
+needs; do not load them all. The backlog is in Nick's order of priority.
