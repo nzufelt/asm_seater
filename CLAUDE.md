@@ -28,7 +28,7 @@ GitHub Pages serves these files as they are.
 
 ## What proves a change
 
-`test.html` runs the planner against the known-good numbers in `docs/planner.md`. Any change to `src/planner.js`,
+`test.html` runs the planner against the known-good numbers in `docs/for-claude/planner.md`. Any change to `src/planner.js`,
 `src/layout.js` or the card builders must be checked against them before you report done.
 `legacy/index.html` is a frozen copy of the working app and is the oracle for the module split.
 
@@ -41,7 +41,7 @@ GitHub Pages serves these files as they are.
 - Snapshots in version history are **full copies, not diffs**. Keep it that way; it is what
   makes revert and delete-a-middle-version simple.
 - The **lower rotation may only write seats held by 10th-grade advisories.** Every other seat
-  is frozen. This is a rejected write, not a weighted cost — see `docs/planner.md` for why
+  is frozen. This is a rejected write, not a weighted cost — see `docs/for-claude/planner.md` for why
   that distinction is the whole fix.
 
 ## Working style here
@@ -53,6 +53,8 @@ GitHub Pages serves these files as they are.
 
 ## Where things are explained
 
-`docs/domain-model.md`, `docs/file-formats.md`, `docs/planner.md`, `docs/decisions.md`,
-`docs/privacy.md`, `docs/backlog.md`, `docs/open-questions.md`. Read what the task needs; do
-not load them all.
+`docs/README.md` indexes everything. Technical docs are in `docs/for-claude/` (domain-model,
+file-formats, planner, decisions, migration-plan, backlog, open-questions). Owner-facing guides
+are in `docs/for-nick/` (privacy, changing-default-seats); keep those in plain language, and
+update them when a change alters what the owner does. Read what the task needs; do not load
+them all.

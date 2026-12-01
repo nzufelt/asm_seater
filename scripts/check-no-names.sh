@@ -25,7 +25,7 @@ done
 
 if [ "$fail" -ne 0 ]; then
   echo
-  echo "Nothing was committed. Move these out of the repo; see docs/privacy.md."
+  echo "Nothing was committed. Move these out of the repo; see docs/for-nick/privacy.md."
   exit 1
 fi
 echo "privacy check: clean"

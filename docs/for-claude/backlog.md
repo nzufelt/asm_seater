@@ -4,7 +4,7 @@ Requirements settled in conversation. Ordered: correctness first, then the rest.
 
 ## 1. Rotation rewrite (correctness — do first)
 
-See `docs/planner.md`. When a rotation runs, freeze every seat not currently held by a
+See `docs/for-claude/planner.md`. When a rotation runs, freeze every seat not currently held by a
 10th-grade advisory. Rejected writes, not weighted costs. If it cannot balance inside that
 footprint, report and stop.
 

@@ -41,7 +41,7 @@ files unchanged. Anything requiring a build breaks both.
 Move code as-is. After each module, load the page and confirm it still works. The frozen
 `legacy/index.html` is the oracle: same data in, same cards and alpha list out.
 
-Verify against the numbers in `docs/planner.md` before continuing.
+Verify against the numbers in `docs/for-claude/planner.md` before continuing.
 
 ## 3. Deploy to GitHub Pages
 
@@ -50,11 +50,11 @@ Pages serves https, which matters: the File System Access API (Save writing back
 file, and the working-folder picker) works there and does not in the artifact iframe.
 
 **Offline caveat.** ES modules do not load from `file://`. Decided: do nothing for now — see
-`docs/open-questions.md` for the reasoning and the trigger to revisit.
+`docs/for-claude/open-questions.md` for the reasoning and the trigger to revisit.
 
 ## 4. Then features
 
-`docs/backlog.md`, in order. The rotation rewrite first.
+`docs/for-claude/backlog.md`, in order. The rotation rewrite first.
 
 ## Working arrangement
 

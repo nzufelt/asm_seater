@@ -29,7 +29,7 @@ case, and it is the oracle for verifying the split.
 ## Rotation leftovers
 
 Whether to unlock empty seats adjacent to the lower footprint during a rotation. See
-`docs/planner.md`. Decide after seeing how often the strict version leaves a mess.
+`docs/for-claude/planner.md`. Decide after seeing how often the strict version leaves a mess.
 
 ## PG as a separate grade
 
