@@ -18,6 +18,7 @@ If real names ever land in a commit, say so immediately rather than trying to re
 
 ```
 python3 -m http.server 8000      # serve locally; ES modules do not load from file://
+python3 scripts/serve.py         # same, caching off: use this for test.html, or it may run stale files
 open http://localhost:8000/test.html   # planner regression checks, in the browser
 scripts/check-no-names.sh        # privacy guard
 ```

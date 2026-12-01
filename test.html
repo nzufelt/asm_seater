@@ -117,14 +117,16 @@ async function newApp() {
   app.name = "new"; return app;
 }
 
-// The page as rendered: scripts and HTML comments are left out, since neither shows on screen
-// and both move during the split (help text and its marker comments went to src/help.js).
+// The page as rendered. Left out, since none of them shows on screen and all moved during the
+// split: scripts, HTML comments, and blank text directly inside <body> (the help block and its
+// marker comments went to src/help.js, leaving blank lines behind).
 const bodyHTML = app => {
   const b = app.d.body.cloneNode(true);
   b.querySelectorAll("script").forEach(s => s.remove());
   const walk = app.d.createTreeWalker(b, NodeFilter.SHOW_COMMENT), dead = [];
   while (walk.nextNode()) dead.push(walk.currentNode);
   dead.forEach(c => c.remove());
+  [...b.childNodes].forEach(n => { if (n.nodeType === 3 && !n.textContent.trim()) n.remove(); });
   return b.innerHTML;
 };
 const popupsFrom = (app, fn) => { app.w.__popups.length = 0; fn(); return app.w.__popups.map(p => p.html).join("\n<!--next window-->\n"); };
@@ -191,11 +193,89 @@ async function run() {
     same("edit advisory window", ...both(L, N, a => { guard(`${a.name}: showEditAdvisory`, () => a.get("showEditAdvisory")()); const h = bodyHTML(a); a.get("closeHelp")(); return h; }));
   }
 
+  await interactions(L, N);
+
   const s = document.getElementById("summary");
   s.textContent = fail ? `${fail} failed, ${pass} passed.` : `All ${pass} checks passed.`;
   s.className = fail ? "fail" : "pass";
   document.title = (fail ? "FAIL " : "PASS ") + "ASM tests";
   window.__results = { pass, fail };
+}
+
+// Clicks a person would make, done identically in both apps, comparing the page and the shared
+// state after each. These reach the code that changes shared state (selection, room, plan, mode,
+// settings, versions, the make-changes window, opening files), which the output checks above do not.
+const SHARED = ["sel", "mode", "SZ", "showLabels", "curVenue", "activePlan", "armed", "fileName"];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const button = (a, text) => {
+  const b = [...a.d.querySelectorAll("button")].find(x => x.textContent.trim() === text);
+  if (!b) throw new Error(`no button "${text}"`); return b;
+};
+const fileInput = async (a, id, name, obj) => {
+  const dt = new a.w.DataTransfer();
+  dt.items.add(new a.w.File([JSON.stringify(obj)], name, { type: "application/json" }));
+  const inp = a.d.getElementById(id); inp.files = dt.files;
+  inp.dispatchEvent(new a.w.Event("change")); await wait(300);
+};
+const stateOf = a => JSON.stringify({
+  ...Object.fromEntries(SHARED.map(n => [n, a.get(n)])),
+  // A new version gets a random id, so compare where the current version sits, not its id.
+  reqs: a.get("reqs").length, versions: (a.get("S").changeSets || []).length,
+  currentIndex: (a.get("S").changeSets || []).findIndex(cs => cs.id === a.get("S").currentSet),
+  advisories: a.get("S").advisories.length, seats: Object.keys(a.get("S").assignments).length,
+  anchors: JSON.stringify(Object.values(a.get("S").areas).map(x => x.rows.map(r => r.anchor))),
+});
+
+async function interactions(L, N) {
+  const fx = "fall-2026-v2";
+  const F = await import(`./test/fixtures/${fx}.js`), F1 = await import("./test/fixtures/fall-2026-v1.js");
+  section(`Interactions (${fx})`);
+  for (const a of [L, N]) { a.get("closeHelp")(); a.get("openFile")(clone(F.baseline), fx + ".json"); }
+  const steps = [
+    ["switch room to the balcony", a => button(a, "Cochran Chapel — Balcony").click()],
+    ["switch room to Kemper", a => button(a, "Kemper Auditorium").click()],
+    ["switch plan to John Barry Hall", a => button(a, "John Barry Hall").click()],
+    ["switch plan back to Kemper", a => button(a, "Kemper Auditorium").click()],
+    ["switch room to the main floor", a => button(a, "Cochran Chapel — Main Floor").click()],
+    ["settings: compact seats", a => { a.get("showSettings")(); button(a, "Compact").click(); }],
+    ["settings: hide names on seats", a => button(a, "✓ Show names on seats").click()],
+    ["settings: edit-seats mode", a => { button(a, "Edit seats").click(); a.get("closeHelp")(); a.get("renderAll")(); }],
+    ["edit seats: choose the seat a card hangs on", a => button(a, "Choose seat").click()],
+    ["edit seats: click a seat to place the card", a => {
+      const arm = a.get("armed");
+      const seats = [...a.d.querySelectorAll(".seat")].filter(s => s.dataset.a === arm.a && s.dataset.r === arm.r);
+      const s = seats[seats.length - 1];
+      s.dispatchEvent(new a.w.MouseEvent("mousedown", { bubbles: true, button: 0, buttons: 1 }));
+      s.dispatchEvent(new a.w.MouseEvent("mouseup", { bubbles: true, button: 0 }));
+    }],
+    ["back to assigning seats", a => button(a, "Back to assigning seats").click()],
+    ["settings: add a reserved block", a => {
+      a.get("showSettings")();
+      a.d.querySelector('input[placeholder^="Name of the reserved block"]').value = "Visiting choir";
+      button(a, "Add").click(); a.get("closeHelp")();
+    }],
+    ["edit advisory: move all its seats to another", a => {
+      [...a.d.querySelectorAll(".adv")].find(x => !x.classList.contains("sel")).click();
+      a.get("showEditAdvisory")();
+      const sel = a.d.querySelector("#eMove select"); sel.value = sel.options[2].value;
+      [...a.d.querySelectorAll("#eMove button")].find(b => b.textContent.startsWith("Move all")).click();
+    }],
+    ["versions: go back to the first version", a => {
+      a.get("showVersions")(); a.d.querySelector("#vList .histrow").click(); a.get("closeHelp")();
+    }],
+    ["delete the selected advisory", a => { a.d.querySelector(".adv").click(); a.d.getElementById("bDelAdv").click(); }],
+    ["make changes: load scenario B as a batch file", async a => { a.get("showChanges")(); await fileInput(a, "fBatch", "B.json", F.scenarios.B); }],
+    ["make changes: work out the seating", async a => { a.d.getElementById("cPlan").click(); await wait(500); }],
+    ["make changes: apply and save as a version", a => { a.d.getElementById("pApply").click(); a.get("closeHelp")(); }],
+    ["open a different file with Open", async a => { await fileInput(a, "fJson", "v1.json", F1.baseline); }],
+  ];
+  for (const [label, act] of steps) {
+    for (const a of [L, N]) {
+      try { await act(a); } catch (e) { check(`${label} (${a.name} threw)`, false, e.stack || String(e)); }
+    }
+    same(`${label}: page`, bodyHTML(L), bodyHTML(N));
+    same(`${label}: shared state`, stateOf(L), stateOf(N));
+  }
 }
 
 run().catch(e => {
