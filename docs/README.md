@@ -18,8 +18,7 @@ Read by Claude Code (and by any developer). Dense and technical on purpose.
 - `domain-model.md` — what an advisory, area, row, plan and version actually are.
 - `file-formats.md` — the JSON and CSV shapes.
 - `planner.md` — the batch planner, its cost metric, and the known-good numbers.
-- `decisions.md` — choices already made, so they are not relitigated.
-- `migration-plan.md` — the split into modules and the deploy. Delete when done.
+- `decisions.md` — choices already made, so they are not relitigated, including the architecture.
 - `backlog.md` — the feature list, with requirements settled.
 - `open-questions.md` — deferred concerns and their triggers.
 

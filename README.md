@@ -28,12 +28,12 @@ deleted once acted on. Everything else belongs in the repo.
 2. `docs/for-claude/file-formats.md` — the JSON and CSV shapes, with a worked example.
 3. `docs/for-claude/planner.md` — the batch planner: how it works, its cost metric, and the bug that must be fixed.
 4. `docs/for-claude/decisions.md` — choices already made and why, so they are not relitigated.
-5. `docs/for-claude/migration-plan.md` — the split into modules and deployment to GitHub Pages. Do this first.
-6. `docs/for-claude/backlog.md` — the feature list, with requirements already settled.
-7. `docs/for-claude/open-questions.md` — deferred concerns and their triggers. Do not act on these.
-8. `docs/for-nick/privacy.md` — **read before the first push.** What may and may not be committed.
+5. `docs/for-claude/backlog.md` — the feature list, with requirements already settled.
+6. `docs/for-claude/open-questions.md` — deferred concerns and their triggers. Do not act on these.
+7. `docs/for-nick/privacy.md` — **read before the first push.** What may and may not be committed.
 
 ## The one-line summary of state
 
-The app works and is in real use. The lower-rotation feature is badly broken (see
+The app works and is in real use, split into ES modules and live at
+https://nzufelt.github.io/asm_seater/ (see `docs/for-claude/decisions.md`, Architecture). The lower-rotation feature is badly broken (see
 `docs/for-claude/planner.md`) and is the only correctness bug. Everything else on the backlog is additive.
