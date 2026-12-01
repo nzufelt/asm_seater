@@ -58,8 +58,8 @@ learned. The first half is addressed to Claude; "How to use this file" at the en
   files, so a test run once passed against old code. Use `python3 scripts/serve.py` (same server,
   `Cache-Control: no-store`; port 8000, or pass another). Claude's browser pane runs it on
   port 8001 via `.claude/launch.json`, so no old cache entries from 8000 apply.
-- **The default seat layout** comes from `data/ASM_seat_layout.json` (migration plan step 2b,
-  done). Nick wants one file he can update when his colleague asks for different default rooms.
+- **The default seat layout** comes from `data/ASM_seat_layout.json` (see `docs/for-claude/decisions.md`,
+  Architecture). Nick wants one file he can update when his colleague asks for different default rooms.
   Year files keep their own copy of the layout. See `docs/for-nick/changing-default-seats.md`.
 - **A two-person advisory** is written with a slash ("Name/Name") when one advisor is leaving
   mid-year. It is one advisory with one label.
