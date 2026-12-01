@@ -2,9 +2,9 @@
 import {run} from "./cards.js";
 import {colorFor, inkFor} from "./colors.js";
 import {areaInPlan, isChair, planHasAlternate, rowOf, runsOf, seatsInPlan, sharedSeats, venuePlan} from "./layout.js";
-import {renderAll, status} from "./main.js";
 import {focusSelection, renderSide, updateWire} from "./sidebar.js";
 import {activePlan, armed, commit, curVenue, mode, S, sel, setActivePlan, setArmed, setCurVenue, setMode, setSel, showLabels, SZ} from "./state.js";
+import {renderAll, status} from "./ui.js";
 import {advById, esc, key, plural} from "./util.js";
 
 export let painting=false;

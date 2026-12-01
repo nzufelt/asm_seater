@@ -1,7 +1,7 @@
 // Pew cards: ZIP and WordprocessingML builders, and which cards a change touches.
 import {areaInPlan, runsOf, seatNote} from "./layout.js";
-import {status} from "./main.js";
 import {S} from "./state.js";
+import {status} from "./ui.js";
 import {advById, dl, esc} from "./util.js";
 import {compareDoc} from "./versions.js";
 

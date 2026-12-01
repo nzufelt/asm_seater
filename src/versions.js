@@ -1,8 +1,8 @@
 // Saved versions (change sets), comparing against an earlier file, term pickers.
 import {gradeKey} from "./colors.js";
 import {areaInPlan} from "./layout.js";
-import {closeHelp, ctl, input, status} from "./main.js";
 import {commit, S, setSel} from "./state.js";
+import {closeHelp, ctl, input, status} from "./ui.js";
 import {esc} from "./util.js";
 
 export let compareDoc=null;

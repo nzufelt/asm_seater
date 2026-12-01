@@ -2,9 +2,9 @@
 import {lastName} from "./alphalist.js";
 import {colorFor, COLORS} from "./colors.js";
 import {areaInPlan, planVenues, seatsInPlan} from "./layout.js";
-import {status} from "./main.js";
 import {renderMap} from "./seatmap.js";
 import {commit, curVenue, reqs, S, sel, setCurVenue, setSel} from "./state.js";
+import {status} from "./ui.js";
 import {advById, dl, esc, gradeCmp, gradesOf, plural, slug} from "./util.js";
 
 
