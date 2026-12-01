@@ -22,3 +22,6 @@ ASM_20*.json
 
 # Output of scripts/prepare-name-check.sh (repo text gathered for the real-name check)
 /name-check/
+
+# Files passed between Nick and Claude (printouts, marked-up PDFs). Never committed.
+/scratch/
