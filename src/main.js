@@ -1,39 +1,12 @@
 // Entry point. Load-time statements from legacy, in their original order, ending with boot().
+import {activePlan, armed, boot, chooseFolder, commit, curVenue, dirName, dirty, mode, openDoc, openFile, paintChrome, redo, reqs, resetBlank, S, saveAsDoc, saveDoc, saveVenue, sel, setActivePlan, setArmed, setCurVenue, setDirHandle, setDirName, setFileHandle, setMode, setReqs, setSel, setShowLabels, setSZ, showHistory, showLabels, SZ, undo} from "./state.js";
 import {advById, dl, esc, gradeCmp, gradesOf, key, plural, slug} from "./util.js";
 
 "use strict";
-/* ============================ state ============================ */
-const LS="asm-seating-autosave-v3";   // sessionStorage: one draft per browser tab
-let S=null;
-let sel=null;
-let mode="assign";
-let showLabels=true;
-let SZ=24;
 let painting=false;
 let eraseMode=false;
-let curVenue=null;
-let armed=null;
-SZ=24;
-let history=[];
-let hIndex=-1;
-let dirty=false;
-let fileHandle=null;
-let fileName="";
 let compareDoc=null;
 let alphaWin=null;
-let dirHandle=null;
-let dirName="";
-const canPickFolder=(()=>{try{return typeof window.showDirectoryPicker==="function";}catch(e){return false;}})();
-async function chooseFolder(){
-  if(!canPickFolder){
-    alert("This browser can\u2019t name a working folder. Chrome and Edge can.");return;}
-  try{
-    const d=await window.showDirectoryPicker({mode:"readwrite"});
-    dirHandle=d;dirName=d.name;paintChrome();
-    status("Working folder set to \u201c"+esc(dirName)+"\u201d. Save As will put files there.");
-  }catch(e){}
-}
-let activePlan="A";                      // "A" = Kemper, "B" = John Barry (alternate for Kemper only)
 function venuePlan(v){return v.plan||"shared";}
 function planVenues(p){return S.venues.filter(v=>venuePlan(v)==="shared"||venuePlan(v)===(p||activePlan));}
 function planHasAlternate(){return S.venues.some(v=>venuePlan(v)==="B");}
@@ -63,8 +36,6 @@ function planLabel(p){
   const v=S.venues.find(x=>venuePlan(x)===(p||activePlan));
   return v?v.name:(p||activePlan);
 }
-const HISTORY_CAP=120;
-const canWriteFiles = (()=>{try{return typeof window.showSaveFilePicker==="function";}catch(e){return false;}})();
 const LS_THEME="asm-theme";
 function applyTheme(t){
   if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);
@@ -162,99 +133,6 @@ function assignColors(){
 }
 function colorFor(id){return (COLORS[id]||{}).bg||"#9aa3b2";}
 function inkFor(id){return (COLORS[id]||{}).fg||"#10151f";}
-function bundled(id){try{return JSON.parse(document.getElementById(id).textContent);}catch(e){return null;}}
-
-function freshState(){
-  const v=bundled("venue-default")||{venues:[],areas:{}};
-  const r=bundled("roster-default")||{advisories:[],assignments:{}};
-  return {version:2,title:v.title||"ASM Seating",
-    venues:v.venues||[],areas:v.areas||{},docColors:v.docColors||{},docColorNames:v.docColorNames||{},
-    advisories:r.advisories||[],assignments:r.assignments||{},
-    changeSets:[],currentSet:null};
-}
-function boot(){
-  const cached=sessionStorage.getItem(LS);
-  if(cached){try{const c=JSON.parse(cached);S=c.doc;fileName=c.fileName||"";dirty=!!c.dirty;}catch(e){S=null;}}
-  if(!S||!S.areas)S=freshState();
-  resetHistory("Opened");
-  renderAll();
-  status(canWriteFiles
-    ? "Ready. Save As\u2026 names a file; Save writes straight back to it."
-    : "Ready. This browser can\u2019t write back to a file, so every save downloads a fresh copy.");
-}
-function autosave(){
-  try{sessionStorage.setItem(LS,JSON.stringify({doc:S,fileName,dirty}));}catch(e){}
-}
-
-/* ---------- undo / redo ---------- */
-const DOC_KEYS=["version","title","venues","areas","docColors","docColorNames",
-  "advisories","assignments","changeSets","currentSet"];
-function snapshot(){const o={};DOC_KEYS.forEach(k=>o[k]=S[k]);return JSON.stringify(o);}
-function resetHistory(label){
-  history=[{label,snap:snapshot(),at:Date.now()}];hIndex=0;
-}
-function pushHistory(label){
-  if(hIndex<history.length-1)history=history.slice(0,hIndex+1);
-  history.push({label:label||"Edit",snap:snapshot(),at:Date.now()});
-  if(history.length>HISTORY_CAP)history.shift();
-  hIndex=history.length-1;
-}
-function restoreTo(i){
-  if(i<0||i>=history.length)return;
-  const o=JSON.parse(history[i].snap);
-  DOC_KEYS.forEach(k=>{if(k in o)S[k]=o[k];});
-  hIndex=i;
-  if(sel&&!advById(sel))sel=null;
-  if(curVenue&&!S.venues.some(v=>v.id===curVenue))curVenue=null;
-  markDirty();renderAll();autosave();
-}
-function undo(){
-  if(hIndex<=0){status("Nothing left to undo.");return;}
-  const undone=history[hIndex].label;
-  restoreTo(hIndex-1);
-  status("Undid: "+undone+'  <span class="pill">Shift+\u2318Z to redo</span>');
-}
-function redo(){
-  if(hIndex>=history.length-1){status("Nothing to redo.");return;}
-  restoreTo(hIndex+1);
-  status("Redid: "+history[hIndex].label);
-}
-function showHistory(){
-  const box=document.getElementById("modalBox");
-  box.innerHTML='<div class="closeRow"><h2 style="margin:0">History</h2><button id="mClose">Close</button></div>'+
-    '<p class="sethint">Every change you\u2019ve made in this tab, oldest first. Click any step to jump back to how '+
-    'things looked right after it. Steps below the current one are redo steps and are undone again if you then make '+
-    'an edit.</p><div class="histlist" id="hList"></div>'+
-    '<p class="sethint">History lives in this tab only \u2014 it starts fresh when you reload or open a file.</p>';
-  document.getElementById("mClose").onclick=closeHelp;
-  const L=document.getElementById("hList");
-  history.forEach((s,i)=>{
-    const d=document.createElement("div");
-    d.className="histrow"+(i===hIndex?" now":"")+(i>hIndex?" future":"");
-    d.innerHTML='<span>'+esc(s.label)+'</span><span class="t">'+
-      new Date(s.at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+'</span>';
-    d.onclick=()=>{restoreTo(i);showHistory();status("Jumped to: "+s.label);};
-    L.appendChild(d);
-  });
-  document.getElementById("modal").classList.add("open");
-  const now=L.querySelector(".now");if(now)now.scrollIntoView({block:"center"});
-}
-
-/* ---------- document title, file name, dirty flag ---------- */
-function markDirty(){dirty=true;paintChrome();}
-function markClean(){dirty=false;paintChrome();}
-function paintChrome(){
-  const t=document.getElementById("docTitle");
-  if(t&&document.activeElement!==t)t.value=S.title||"";
-  document.title=(dirty?"\u2022 ":"")+(S.title||"ASM Seating Builder");
-  const fi=document.getElementById("fileInfo");
-  if(fi)fi.innerHTML=(dirty?'<span class="dot" title="Unsaved changes"></span>':"")+
-    (dirName&&fileName?'<span class="dim">'+esc(dirName)+'/</span>':"")+
-    esc(fileName|| "not saved yet")+(dirty?" \u2014 unsaved changes":"");
-  const u=document.getElementById("bUndo"),r=document.getElementById("bRedo");
-  if(u)u.disabled=(hIndex<=0);
-  if(r)r.disabled=(hIndex>=history.length-1);
-}
 
 /* ============================ rows & runs ============================ */
 function rowOf(areaId,label){const a=S.areas[areaId];return a&&a.rows.find(r=>String(r.label)===String(label));}
@@ -324,7 +202,7 @@ function renderSide(){
         <span class="nm">${newName?`<s>${esc(a.display)}</s> ${esc(newName)}`:esc(a.display)}<span class="gr"> ${
           a.type==="reserved"?"reserved":esc(a.grade||"")}</span></span>
         <span class="ct ${cls}">${n}${need?"/"+need:""}${pd?`<span class="stg">${pd>0?"+":""}${pd}</span>`:""}</span>`;
-      d.onclick=()=>{sel=(sel===a.id?null:a.id);renderSide();renderMap();focusSelection();};
+      d.onclick=()=>{setSel(sel===a.id?null:a.id);renderSide();renderMap();focusSelection();};
       list.appendChild(d);
     });
   document.getElementById("selActions").style.display=sel?"flex":"none";
@@ -349,7 +227,7 @@ const MODEHELP={
 };
 function renderMap(){
   const main=document.getElementById("main");
-  if(!curVenue&&S.venues.length)curVenue=S.venues[0].id;
+  if(!curVenue&&S.venues.length)setCurVenue(S.venues[0].id);
   main.innerHTML="";
   const tabs=document.createElement("div");tabs.className="venueTabs";
   const seg=document.createElement("div");seg.className="segmented";
@@ -358,17 +236,17 @@ function renderMap(){
   const slotVenue=(activePlan==="B"&&vB)?vB:vA;
   const inSlot=slotVenue&&curVenue===slotVenue.id;
   if(!curVenue||!(shared.some(v=>v.id===curVenue)||inSlot))
-    curVenue=shared.length?shared[0].id:(slotVenue?slotVenue.id:null);
+    setCurVenue(shared.length?shared[0].id:(slotVenue?slotVenue.id:null));
   shared.forEach(v=>{
     const b=document.createElement("button");b.textContent=v.name;
     if(v.id===curVenue)b.className="on";
-    b.onclick=()=>{curVenue=v.id;renderMap();updateWire();};
+    b.onclick=()=>{setCurVenue(v.id);renderMap();updateWire();};
     seg.appendChild(b);
   });
   if(slotVenue){
     const b=document.createElement("button");b.textContent=slotVenue.name;
     if(curVenue===slotVenue.id)b.className="on";
-    b.onclick=()=>{curVenue=slotVenue.id;renderMap();updateWire();};
+    b.onclick=()=>{setCurVenue(slotVenue.id);renderMap();updateWire();};
     seg.appendChild(b);
   }
   tabs.appendChild(seg);
@@ -379,7 +257,7 @@ function renderMap(){
     const t=document.createElement("span");
     t.innerHTML="<b>Edit seats mode.</b> "+MODEHELP[mode];
     const b=document.createElement("button");b.textContent="Back to assigning seats";
-    b.onclick=()=>{mode="assign";renderMap();};
+    b.onclick=()=>{setMode("assign");renderMap();};
     ban.appendChild(t);ban.appendChild(b);main.appendChild(ban);
   }
 
@@ -391,7 +269,7 @@ function renderMap(){
       if(!v)return;
       const b=document.createElement("button");b.textContent=v.name;
       if(activePlan===p)b.className="on";
-      b.onclick=()=>{activePlan=p;curVenue=v.id;renderAll();};
+      b.onclick=()=>{setActivePlan(p);setCurVenue(v.id);renderAll();};
       ps.appendChild(b);
     });
     w.appendChild(ps);
@@ -478,16 +356,16 @@ function blockEl(id,a,colSeats){
             const runs=runsOf(id,r);
             r.anchor=runs.length?runs[0].start:0;
           }
-          armed={a:id,r:String(r.label)};
+          setArmed({a:id,r:String(r.label)});
           status("Click the seat this card hangs on in row "+r.label+".");
-        }else{armed=null;}
+        }else{setArmed(null);}
         commit("Row "+r.label+": card "+(r.seatCard?"hangs on a seat":"clips to the pew end"));
       });
       if(r.seatCard)cb.className="on";
       t.appendChild(cb);
       if(r.seatCard){
         const pick=mk("Choose seat",()=>{
-          armed={a:id,r:String(r.label)};
+          setArmed({a:id,r:String(r.label)});
           status("Click the seat this card hangs on in row "+r.label+".");
           renderMap();
         });
@@ -579,7 +457,7 @@ document.addEventListener("mousedown",e=>{
   const areaId=t.dataset.a, row=rowOf(areaId,t.dataset.r), i=+t.dataset.i;
   if(mode==="seats"){
     if(armed&&armed.a===areaId&&armed.r===String(row.label)){
-      row.anchor=i;armed=null;commit("Row "+row.label+": card placed on seat "+(i+1));
+      row.anchor=i;setArmed(null);commit("Row "+row.label+": card placed on seat "+(i+1));
       status("Card for row "+row.label+" hangs on seat "+(i+1)+" from the left.");
       return;
     }
@@ -604,7 +482,7 @@ document.addEventListener("mouseup",()=>{
   if(!painting)return;
   painting=false;
   if(pendingSelect){
-    sel=pendingSelect.id;pendingSelect=null;
+    setSel(pendingSelect.id);pendingSelect=null;
     renderSide();renderMap();updateStatus();focusSelection();
     status("Selected "+esc((advById(sel)||{}).display||"")+
       '. <span class="pill">drag across seats to assign</span>');
@@ -615,11 +493,6 @@ document.addEventListener("mouseup",()=>{
   commit(strokeSet? ("Seated "+plural(strokeSet,"seat")+" for "+who)
                   : ("Cleared "+plural(strokeCleared,"seat")));
 });
-
-function commit(label){
-  if(label!==false)pushHistory(label);
-  markDirty();autosave();assignColors();renderSide();renderMap();updateStatus();renderSelCard();
-}
 function updateStatus(){
   let tot=0,over=0,short=0;
   const counts={};for(const k in S.assignments){
@@ -700,7 +573,7 @@ function focusSelection(){
   if(!sel)return renderSelCard();
   if(jumpEnabled()){
     const g=venueOfAdvisory(sel);
-    if(g&&g!==curVenue&&planVenues().some(v=>v.id===g)){curVenue=g;renderMap();}
+    if(g&&g!==curVenue&&planVenues().some(v=>v.id===g)){setCurVenue(g);renderMap();}
   }
   renderSelCard();
   const seat=document.querySelector('#main .seat[data-own="'+(window.CSS&&CSS.escape?CSS.escape(sel):sel)+'"]');
@@ -1214,141 +1087,6 @@ function exportCards(){
     names.map(n=>n+(cn[n]?" ("+cn[n]+")":"")).join(", ")+".");
 }
 
-/* ============================ files ============================ */
-function docPayload(){
-  return {version:4,kind:"seating",title:S.title,venues:S.venues,areas:S.areas,
-    docColors:S.docColors,docColorNames:S.docColorNames,
-    advisories:S.advisories,assignments:S.assignments,
-    changeSets:S.changeSets||[],currentSet:S.currentSet||null,
-    savedAt:new Date().toISOString()};
-}
-function suggestedName(){
-  return (S.title||"seating").replace(/[\\/:*?"<>|]/g,"").replace(/\s+/g,"_")+".json";
-}
-async function saveDoc(){
-  if(fileHandle && canWriteFiles){
-    try{
-      const perm=await fileHandle.queryPermission({mode:"readwrite"});
-      if(perm!=="granted"){
-        const asked=await fileHandle.requestPermission({mode:"readwrite"});
-        if(asked!=="granted"){status("Permission to write that file was declined.");return;}
-      }
-      const w=await fileHandle.createWritable();
-      await w.write(JSON.stringify(docPayload(),null,1));
-      await w.close();
-      fileName=fileHandle.name;markClean();autosave();
-      status("Saved to "+fileName+".");
-      return;
-    }catch(err){
-      if(err&&err.name==="AbortError")return;
-      status("Couldn\u2019t write to that file, so it was downloaded instead.");
-    }
-  }
-  return saveAsDoc();
-}
-async function saveAsDoc(){
-  const name=suggestedName();
-  if(dirHandle){
-    const typed=prompt("File name inside \u201c"+dirName+"\u201d:",fileName||name);
-    if(typed===null)return;
-    const nm=typed.trim().replace(/[\\/:*?"<>|]/g,"")||name;
-    try{
-      const hnd=await dirHandle.getFileHandle(nm.endsWith(".json")?nm:nm+".json",{create:true});
-      const w=await hnd.createWritable();
-      await w.write(JSON.stringify(docPayload(),null,1));
-      await w.close();
-      fileHandle=hnd;fileName=hnd.name;markClean();autosave();
-      status("Saved to "+esc(dirName)+"/"+esc(fileName)+".");
-      return;
-    }catch(err){status("Couldn\u2019t write into that folder; falling back to a download.");}
-  }
-  if(canWriteFiles){
-    try{
-      const hnd=await window.showSaveFilePicker({suggestedName:name,
-        types:[{description:"Seating chart",accept:{"application/json":[".json"]}}]});
-      const w=await hnd.createWritable();
-      await w.write(JSON.stringify(docPayload(),null,1));
-      await w.close();
-      fileHandle=hnd;fileName=hnd.name;markClean();autosave();
-      status("Saved as "+fileName+". From now on, Save writes straight back to it.");
-      return;
-    }catch(err){
-      if(err&&err.name==="AbortError")return;
-    }
-  }
-  dl(new Blob([JSON.stringify(docPayload(),null,1)],{type:"application/json"}),name);
-  fileName=name;markClean();autosave();
-  status("Downloaded "+name+". This browser can\u2019t write back to a file, so each save makes a new copy.");
-}
-async function openDoc(){
-  if(canWriteFiles){
-    try{
-      const [hnd]=await window.showOpenFilePicker({multiple:false,
-        types:[{description:"Seating chart",accept:{"application/json":[".json"]}}]});
-      const f=await hnd.getFile();
-      const obj=JSON.parse(await f.text());
-      fileHandle=hnd;openFile(obj,hnd.name,hnd.name);
-      return;
-    }catch(err){
-      if(err&&err.name==="AbortError")return;
-    }
-  }
-  document.getElementById("fJson").click();
-}
-function saveVenue(){
-  dl(new Blob([JSON.stringify({version:3,kind:"venue",title:S.title,venues:S.venues,
-    areas:S.areas,docColors:S.docColors,docColorNames:S.docColorNames},null,1)],{type:"application/json"}),
-    (S.title||"seating").replace(/\s+/g,"_")+"_seat_layout.json");
-  status("Seat layout downloaded. It holds the rooms only \u2014 no names.");
-}
-function openFile(obj,fname,asFileName){
-  let did=[];
-  if(obj.areas&&Object.keys(obj.areas).length){
-    S.areas=obj.areas;S.venues=obj.venues||S.venues;
-    if(obj.docColors)S.docColors=obj.docColors;
-    if(obj.docColorNames)S.docColorNames=obj.docColorNames;
-    curVenue=null;did.push("seat layout");
-  }
-  if(obj.advisories){S.advisories=obj.advisories;sortAdv();did.push("advisories");}
-  if(obj.assignments){S.assignments=obj.assignments;did.push("seat assignments");}
-  if(obj.changeSets){S.changeSets=obj.changeSets;S.currentSet=obj.currentSet||null;
-    did.push(plural(obj.changeSets.length,"saved version"));}
-  if(obj.title)S.title=obj.title;
-  if(!did.length){alert("That file didn\u2019t contain a seat layout or a roster.");return;}
-  const dropped=reconcile();
-  sel=null;
-  // a file carrying both advisories and seats IS the document; a layout-only file is an import
-  const isDocument=!!(obj.advisories&&obj.assignments);
-  if(asFileName!==undefined){fileName=asFileName;markClean();}
-  else if(isDocument){fileName=fname;fileHandle=null;markClean();}
-  else markDirty();
-  resetHistory("Opened "+fname);
-  renderAll();autosave();
-  status("Loaded "+fname+" \u2014 "+did.join(" and ")+
-    (dropped.count?`. ${dropped.count} seat${dropped.count===1?"":"s"} could not be placed (${dropped.where}).`:"."));
-  if(dropped.count)
-    alert(`Loaded, and kept everything that fits.\n\n${dropped.count} seat assignment`+
-      `${dropped.count===1?"":"s"} referred to rows or seats that don't exist in the current seat `+
-      `layout, so ${dropped.count===1?"it was":"they were"} left out:\n\n${dropped.where}\n\n`+
-      `Everything else was loaded. If this is unexpected, open the matching seat layout file first, `+
-      `then open this file again.`);
-}
-function reconcile(){
-  let count=0;const where={};
-  for(const k in S.assignments){
-    const p=k.split("|"), a=S.areas[p[0]], r=a&&a.rows.find(x=>String(x.label)===p[1]);
-    if(!r||+p[2]>=r.seats){count++;where[p[0]+" row "+p[1]]=1;delete S.assignments[k];}
-  }
-  const list=Object.keys(where);
-  return {count,where:list.slice(0,8).join(", ")+(list.length>8?", \u2026":"")};
-}
-function resetBlank(){
-  if(!confirm("Clear every advisory and every seat assignment?\n\nThe room layout stays as it is. "+
-    "You can undo this with "+(navigator.platform.indexOf("Mac")>=0?"\u2318Z":"Ctrl+Z")+"."))return;
-  S.advisories=[];S.assignments={};sel=null;commit("Reset to blank");
-  status("Cleared. Load a roster to begin again.");
-}
-
 /* ---------- comparing against an earlier saved file ---------- */
 function setCompare(obj,fname){
   if(!obj.assignments||!obj.advisories){
@@ -1479,7 +1217,7 @@ function revertToSet(id){
   S.advisories=JSON.parse(JSON.stringify(cs.snap.advisories));
   S.assignments=JSON.parse(JSON.stringify(cs.snap.assignments));
   if(cs.snap.areas)S.areas=JSON.parse(JSON.stringify(cs.snap.areas));
-  S.currentSet=id;sel=null;
+  S.currentSet=id;setSel(null);
   commit("Reverted to \u201c"+(cs.term||"snapshot")+(cs.detail?" \u2014 "+cs.detail:"")+"\u201d");
 }
 function showVersions(){
@@ -1673,9 +1411,6 @@ function findCycle(sizes,targets,ids,maxLen){
   }
   return null;
 }
-
-/* ============================ make changes: batch + builder ============================ */
-let reqs=[];
 function reqText(r){
   const nm=id=>(advById(id)||{display:"?"}).display;
   if(r.kind==="rename")return "Advisor change: "+nm(r.id)+" \u2192 "+r.to;
@@ -1885,7 +1620,7 @@ function showChanges(){
   document.getElementById("cClear").onclick=()=>{
     if(!reqs.length)return;
     if(!confirm("Remove every change from this batch?"))return;
-    reqs=[];renderReqList();document.getElementById("cPlanOut").innerHTML="";
+    setReqs([]);renderReqList();document.getElementById("cPlanOut").innerHTML="";
   };
   document.getElementById("modal").classList.add("open");
 }
@@ -2000,7 +1735,7 @@ function runPlan(){
       S.assignments=p.assignments;sortAdv();
       addChangeSet(term,document.getElementById("pDetail").value.trim(),
         reqs.map(reqText),p.steps.map(s=>s.t));
-      reqs=[];pendingPlan=null;closeHelp();
+      setReqs([]);pendingPlan=null;closeHelp();
       commit("Applied changes \u2014 "+term);
       status(plural(p.steps.length,"move")+" applied and saved as the version \u201c"+esc(term)+"\u201d.");
     };
@@ -2097,7 +1832,7 @@ function showEditAdvisory(){
       a.display+" will be left with none."))return;
     let moved=0;
     for(const k in S.assignments)if(S.assignments[k]===a.id){S.assignments[k]=to;moved++;}
-    closeHelp();sel=to;commit("Moved "+plural(moved,"seat")+" from "+a.display+" to "+target.display);
+    closeHelp();setSel(to);commit("Moved "+plural(moved,"seat")+" from "+a.display+" to "+target.display);
     status(moved+" seat"+(moved===1?"":"s")+" moved from "+a.display+" to "+target.display+".");
   }));
   document.getElementById("eMoveHint").textContent=
@@ -2165,19 +1900,19 @@ function showSettings(){
     currentTheme(),v=>applyTheme(v)));
   d.appendChild(Object.assign(document.createElement("span"),
     {className:"sethint",textContent:"Seat size"}));
-  d.appendChild(segmented([[24,"Normal"],[18,"Compact"]],SZ,v=>{SZ=v;}));
+  d.appendChild(segmented([[24,"Normal"],[18,"Compact"]],SZ,v=>{setSZ(v);}));
   d.appendChild(ctl((jumpEnabled()?"\u2713 ":"")+"Jump to the advisory\u2019s room when selected",
     ()=>{setJump(!jumpEnabled());showSettings();},"toggle"+(jumpEnabled()?" on":"")));
   d.appendChild(ctl((showLabels?"\u2713 ":"")+"Show names on seats",
-    ()=>{showLabels=!showLabels;showSettings();renderMap();},"toggle"+(showLabels?" on":"")));
+    ()=>{setShowLabels(!showLabels);showSettings();renderMap();},"toggle"+(showLabels?" on":"")));
 
-  const ms=segmented([["assign","Assign seats"],["seats","Edit seats"]],mode,v=>{mode=v;armed=null;});
+  const ms=segmented([["assign","Assign seats"],["seats","Edit seats"]],mode,v=>{setMode(v);setArmed(null);});
   [...ms.children].forEach(b=>{const prev=b.onclick;b.onclick=()=>{prev();closeHelp();};});
   document.getElementById("sMode").appendChild(ms);
 
   const v=document.getElementById("sVenue");
   v.appendChild(ctl(dirName?("Working folder: "+dirName):"Choose a working folder\u2026",chooseFolder));
-  if(dirName)v.appendChild(ctl("Forget folder",()=>{dirHandle=null;dirName="";paintChrome();showSettings();}));
+  if(dirName)v.appendChild(ctl("Forget folder",()=>{setDirHandle(null);setDirName("");paintChrome();showSettings();}));
   v.appendChild(ctl("Save seat layout",saveVenue));
   v.appendChild(helpBtn("files"));
 
@@ -2187,7 +1922,7 @@ function showSettings(){
     const val=inp.value.trim();if(!val)return;
     const id=slug("reserved-"+val);
     if(!advById(id))S.advisories.push({id,display:val,type:"reserved",count:0,grade:""});
-    sortAdv();sel=id;inp.value="";commit("Added reserved block "+val);showSettings();
+    sortAdv();setSel(id);inp.value="";commit("Added reserved block "+val);showSettings();
   });
   res.appendChild(inp);res.appendChild(add);
   inp.onkeydown=e=>{if(e.key==="Enter")add.click();};
@@ -2240,7 +1975,7 @@ document.getElementById("fBatch").onchange=e=>{
       else if(x.kind==="rotate"&&x.outIds&&x.inIds)good.push(x);
       else bad.push(JSON.stringify(x));
     });
-    reqs=reqs.concat(good);renderReqList();
+    setReqs(reqs.concat(good));renderReqList();
     const out=document.getElementById("cPlanOut");if(out)out.innerHTML="";
     if(bad.length)alert("Loaded "+plural(good.length,"change")+".\n\n"+
       plural(bad.length,"entry")+" could not be read and "+(bad.length===1?"was":"were")+
@@ -2285,7 +2020,7 @@ document.getElementById("bCards").onclick=exportCards;
 document.getElementById("fJson").onchange=e=>{
   const f=e.target.files[0];if(!f)return;
   const r=new FileReader();
-  r.onload=()=>{fileHandle=null;try{openFile(JSON.parse(r.result),f.name);}catch(err){alert("That file isn\u2019t readable JSON.");}};
+  r.onload=()=>{setFileHandle(null);try{openFile(JSON.parse(r.result),f.name);}catch(err){alert("That file isn\u2019t readable JSON.");}};
   r.readAsText(f);e.target.value="";
 };
 document.getElementById("fRoster").onchange=e=>{
@@ -2309,35 +2044,29 @@ document.getElementById("bDelAdv").onclick=()=>{
   if(!confirm("Delete "+advById(sel).display+" and all of its seats?"))return;
   for(const k in S.assignments)if(S.assignments[k]===sel)delete S.assignments[k];
   const gone=advById(sel).display;
-  S.advisories=S.advisories.filter(a=>a.id!==sel);sel=null;commit("Deleted "+gone);
+  S.advisories=S.advisories.filter(a=>a.id!==sel);setSel(null);commit("Deleted "+gone);
 };
 function renderAll(){assignColors();paintChrome();paintCompareChip();renderSide();renderMap();updateStatus();renderSelCard();}
 boot();
 
 // Test access only (test.html). Shrinks as code moves into its own modules.
 export {
-  LS, S, sel, mode, showLabels, SZ, painting, eraseMode,
-  curVenue, armed, history, hIndex, dirty, fileHandle, fileName, compareDoc,
-  alphaWin, dirHandle, dirName, canPickFolder, chooseFolder, activePlan, venuePlan, planVenues,
-  planHasAlternate, areaInPlan, seatsInPlan, sharedSeats, planLabel, HISTORY_CAP, canWriteFiles, LS_THEME,
-  applyTheme, currentTheme, BRAND, BRAND_NAME, GRADE_LABEL, gradeKey, hexToHsl, hslToHex,
-  luminance, inkOn, SHADE_L, shadesFor, COLORS, adjacency, assignColors, colorFor,
-  inkFor, bundled, freshState, boot, autosave, DOC_KEYS, snapshot, resetHistory,
-  pushHistory, restoreTo, undo, redo, showHistory, markDirty, markClean, paintChrome,
-  rowOf, isChair, rowHasChairs, runsOf, seatNote, pendingFromReqs, renderSide, venueAreas,
-  MODEHELP, renderMap, blockEl, mk, addRunLabels, shortName, changeSeats, removeSeatAt,
-  toggleChair, strokeSet, strokeCleared, strokeWho, pendingSelect, paint, commit, updateStatus,
-  status, LS_JUMP, jumpEnabled, setJump, venueOfAdvisory, renderSelCard, updateWire, focusSelection,
-  parseCSV, importRoster, sortAdv, csvTemplate, initialOf, csvCell, exportRosterCsv, lastName,
-  alphaList, showCompare, printMap, CRCT, crc32, zip, run, para,
-  BRK, PALETTE, docColor, cardXml, docx, numish, buildDocs, docsForState,
-  cardFingerprint, changedCards, exportCards, docPayload, suggestedName, saveDoc, saveAsDoc, openDoc,
-  saveVenue, openFile, reconcile, resetBlank, setCompare, clearCompare, paintCompareChip, rowsFor,
-  diffFor, diffSummary, TERMS, yearOptions, termPicker, newId, docSnap, chapelLowerIds,
-  addChangeSet, revertToSet, showVersions, runsIn, eachRow, sizesIn, rowsTouchedKey, cardWeight,
-  weighOf, boundaryEdges, rowsOfAdvisory, freeEndSeat, emptyNextTo, gradeOfId, findChain, applyChain,
-  applyCycle, findCycle, reqs, reqText, planBatch, cardsChangedBy, nextLowerThird, showChanges,
-  advSelect, formFor, renderReqList, pendingPlan, runPlan, field, input, seatCountOf,
-  GRADE_BOXES, gradePicker, showEditAdvisory, ctl, helpBtn, segmented, showSettings, showHelp,
-  closeHelp, dt, renderAll
+  painting, eraseMode, compareDoc, alphaWin, venuePlan, planVenues, planHasAlternate, areaInPlan,
+  seatsInPlan, sharedSeats, planLabel, LS_THEME, applyTheme, currentTheme, BRAND, BRAND_NAME,
+  GRADE_LABEL, gradeKey, hexToHsl, hslToHex, luminance, inkOn, SHADE_L, shadesFor,
+  COLORS, adjacency, assignColors, colorFor, inkFor, rowOf, isChair, rowHasChairs,
+  runsOf, seatNote, pendingFromReqs, renderSide, venueAreas, MODEHELP, renderMap, blockEl,
+  mk, addRunLabels, shortName, changeSeats, removeSeatAt, toggleChair, strokeSet, strokeCleared,
+  strokeWho, pendingSelect, paint, updateStatus, status, LS_JUMP, jumpEnabled, setJump,
+  venueOfAdvisory, renderSelCard, updateWire, focusSelection, parseCSV, importRoster, sortAdv, csvTemplate,
+  initialOf, csvCell, exportRosterCsv, lastName, alphaList, showCompare, printMap, CRCT,
+  crc32, zip, run, para, BRK, PALETTE, docColor, cardXml,
+  docx, numish, buildDocs, docsForState, cardFingerprint, changedCards, exportCards, setCompare,
+  clearCompare, paintCompareChip, rowsFor, diffFor, diffSummary, TERMS, yearOptions, termPicker,
+  newId, docSnap, chapelLowerIds, addChangeSet, revertToSet, showVersions, runsIn, eachRow,
+  sizesIn, rowsTouchedKey, cardWeight, weighOf, boundaryEdges, rowsOfAdvisory, freeEndSeat, emptyNextTo,
+  gradeOfId, findChain, applyChain, applyCycle, findCycle, reqText, planBatch, cardsChangedBy,
+  nextLowerThird, showChanges, advSelect, formFor, renderReqList, pendingPlan, runPlan, field,
+  input, seatCountOf, GRADE_BOXES, gradePicker, showEditAdvisory, ctl, helpBtn, segmented,
+  showSettings, showHelp, closeHelp, dt, renderAll
 };

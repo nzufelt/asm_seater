@@ -1,5 +1,5 @@
 // Small helpers used across modules.
-import {S} from "./main.js";
+import {S} from "./state.js";
 
 export function gradeRank(g){
   g=String(g||"").trim();
