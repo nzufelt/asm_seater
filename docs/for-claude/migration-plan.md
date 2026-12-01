@@ -138,6 +138,11 @@ Done as above, with these differences, all deliberate:
 
 ## 2b. Read the default layout from `data/ASM_seat_layout.json`
 
+**Done 2026-12-01** (152be3c). As planned, plus: `freshState` deep-copies the imported layout,
+because a JSON module is one shared object and the old per-call parse gave each document its own
+copy. The start-up comparison in `test.html` runs only while legacy's frozen layout still equals
+the data file; once Nick changes a default it is skipped, by design.
+
 The one deliberate behavior change, after the split is confirmed. Nick wants a single file he
 can update when the default rooms change (see `docs/for-nick/changing-default-seats.md`).
 
