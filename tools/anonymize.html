@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No network access of any kind: nothing on this page can be sent anywhere. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<title>ASM Anonymizer</title>
+<style>
+  :root { --bg:#fff; --fg:#1a1a1a; --muted:#666; --line:#ddd; --ok:#1b7a3a; --bad:#b3261e; --warn:#8a5a00; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161616; --fg:#eee; --muted:#aaa; --line:#333; --ok:#6fd08c; --bad:#ff8a80; --warn:#ffcc66; }
+  }
+  * { box-sizing: border-box; }
+  body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+         max-width:760px; margin:0 auto; padding:24px 16px; }
+  h1 { font-size:1.4em; margin:0 0 4px; }
+  h2 { font-size:1.05em; margin:24px 0 8px; }
+  p, li { color:var(--fg); }
+  .muted { color:var(--muted); }
+  fieldset { border:1px solid var(--line); border-radius:8px; padding:12px 16px; margin:12px 0; }
+  label { display:block; margin:8px 0; }
+  button { font:inherit; padding:6px 14px; margin:4px 8px 4px 0; cursor:pointer; }
+  ul.report { list-style:none; padding:0; }
+  ul.report li { padding:2px 0 2px 22px; text-indent:-22px; }
+  .ok::before   { content:"✓  "; color:var(--ok); font-weight:bold; }
+  .bad::before  { content:"✗  "; color:var(--bad); font-weight:bold; }
+  .warn::before { content:"!  "; color:var(--warn); font-weight:bold; }
+  .info::before { content:"·  "; color:var(--muted); }
+  .headline { font-weight:bold; }
+  #download { display:none; }
+</style>
+</head>
+<body>
+<h1>ASM Anonymizer</h1>
+<p class="muted">Turns real seating files into synthetic test data with invented names.
+Runs entirely in this browser tab. This page is not allowed to make network requests, so nothing
+you choose here can be uploaded anywhere.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Keeps rooms, seats, seat assignments, counts and grades exactly.</li>
+  <li>Replaces every surname, initial and id with invented ones, keeping the same alphabetical
+      order so the planner behaves the same way. Advisors who share a surname still share one.</li>
+  <li>Empties free text (reasons, version details, the planner's step log), which could mention anyone.</li>
+  <li>Drops any field it does not recognise, and lists which.</li>
+  <li>Checks its own output, and only offers a download if every check passes.
+      The report below shows counts, never names.</li>
+</ul>
+
+<fieldset>
+  <label>1. The year document (the main <code>.json</code> file)
+    <input type="file" id="docFile" accept=".json,application/json"></label>
+  <label>2. Scenario / batch files (optional, choose several)
+    <input type="file" id="batchFiles" accept=".json,application/json" multiple></label>
+  <label>Seed <input type="number" id="seed" value="1" min="1" style="width:6em">
+    <span class="muted">Same files + same seed always give the same output.</span></label>
+  <button id="run">Anonymize</button>
+  <button id="download">Download synthetic-fixtures.js</button>
+</fieldset>
+
+<fieldset>
+  <span class="muted">For checking the tool itself, on built-in invented data:</span><br>
+  <button id="selftest">Run self-test</button>
+</fieldset>
+
+<div id="out"></div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   Core: everything below is pure functions over plain objects.
+   ============================================================ */
+const Anon = (() => {
+
+  // The comparator the app uses to order advisories (legacy sortAdv).
+  const cmp = (a, b) => String(a).toLowerCase().localeCompare(String(b).toLowerCase());
+
+  // Small seeded random generator (xorshift32), so output is reproducible.
+  function rng(seed) {
+    let s = (seed >>> 0) || 0x9e3779b9;
+    return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  }
+  function shuffle(arr, rand) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  // A random k-subset of an already-sorted list, still in sorted order.
+  function sampleSorted(sortedPool, k, rand) {
+    if (k > sortedPool.length) return null;
+    return shuffle(sortedPool.map((_, i) => i), rand).slice(0, k).sort((x, y) => x - y).map(i => sortedPool[i]);
+  }
+
+  // Invented surnames: stem + ending. Any that happen to equal a real word in the input are excluded.
+  const STEMS = ["Abbet","Brannow","Corvel","Dask","Elmer","Fennick","Galt","Harrow","Ilsen","Jorvel",
+                 "Kessel","Larrin","Morrow","Nethel","Orrin","Pellam","Quill","Rask","Sorrel","Tarrow",
+                 "Umber","Vesk","Wendel","Yarrow","Zell","Ashen","Brisk","Callow","Dorrel","Evers",
+                 "Firth","Gorran","Hask","Islen","Jask","Kellan","Lusk","Marrow","Nask","Oddel"];
+  const ENDS  = ["","by","more","wick","ton","ley","field","ford","ham","holt","mere","worth","croft",
+                 "dale","stead","brook","gate","well","son","land","burn","combe","hurst","shaw","thorpe"];
+  function inventedPool(exclude) {
+    const seen = new Set(), out = [];
+    for (const s of STEMS) for (const e of ENDS) {
+      const w = s + e, k = w.toLowerCase();
+      if (!seen.has(k) && !exclude.has(k)) { seen.add(k); out.push(w); }
+    }
+    return out.sort(cmp);
+  }
+  const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const LOWER = "abcdefghijklmnopqrstuvwxyz".split("");
+
+  // "R. Alvarez" -> {ini:"R", sep:". ", sur:"Alvarez"}. Same initial shape the app's lastName() strips.
+  const INI_RE = /^([A-Z][a-z]?)(\.\s*)(.+)$/;
+  function parseName(s) {
+    const m = INI_RE.exec(s);
+    return m ? { ini: m[1], sep: m[2], sur: m[3] } : { ini: null, sep: "", sur: s };
+  }
+  // Words of 2+ letters, lowercased. Hyphens, apostrophes and digits split words.
+  function tokens(s) {
+    return String(s).toLowerCase().split(/[^a-zÀ-ɏ]+/).filter(t => t.length >= 2);
+  }
+
+  // Field names we know. Used for readable report paths; anything else shows as {…}.
+  const FORMAT_WORDS = ["reserved", "advisory"];
+  const SCHEMA = new Set(("baseline scenarios version kind title venues areas docColors docColorNames advisories assignments " +
+    "changeSets currentSet activePlan academicYear id display initial type count grade term detail at " +
+    "requests steps chapelLowers snap from to n delta reason outIds inIds t why cards name plan group col " +
+    "band align rows label seats chairs printedSeats seatCard anchor gapAfter ends side doc order").split(" "));
+
+  const ALLOWED = {
+    document: ["version","kind","title","venues","areas","docColors","docColorNames","advisories",
+               "assignments","changeSets","currentSet","activePlan","academicYear","savedAt"],
+    advisory: ["id","display","initial","type","count","grade"],
+    changeSet: ["id","term","detail","at","requests","steps","chapelLowers","snap"],
+    snap: ["advisories","assignments","areas"],
+    step: ["t","why","cards"],
+    rename: ["kind","id","to"], move: ["kind","from","to","n"],
+    size: ["kind","id","delta","reason"], rotate: ["kind","outIds","inIds"],
+  };
+
+  /* ---------- gather every name and id in the input ---------- */
+  function collect(doc, batches) {
+    const ids = new Set(), displays = new Set(), renameTargets = new Set(), initials = new Set();
+    const advLists = [doc.advisories || []];
+    const asgMaps = [doc.assignments || {}];
+    for (const cs of doc.changeSets || []) {
+      if (cs.snap) { advLists.push(cs.snap.advisories || []); asgMaps.push(cs.snap.assignments || {}); }
+      (cs.chapelLowers || []).forEach(id => ids.add(id));
+    }
+    for (const list of advLists) for (const a of list) {
+      ids.add(a.id);
+      if (a.display) displays.add(a.display);
+      if (a.initial) initials.add(a.initial);
+    }
+    for (const m of asgMaps) for (const v of Object.values(m)) ids.add(v);
+    const reqs = [...(doc.changeSets || []).flatMap(cs => cs.requests || []),
+                  ...batches.flatMap(b => b.requests)];
+    for (const r of reqs) {
+      if (r.kind === "rename") {
+        ids.add(r.id);
+        if (typeof r.to === "string" && r.to.trim()) renameTargets.add(r.to.trim());
+      } else {
+        for (const f of ["id", "from", "to"]) if (typeof r[f] === "string") ids.add(r[f]);
+      }
+      (r.outIds || []).forEach(x => ids.add(x));
+      (r.inIds || []).forEach(x => ids.add(x));
+    }
+    ids.delete(undefined);
+    return { ids, displays, renameTargets, initials, advLists, reqs };
+  }
+
+  // Words that would identify someone if they appeared in the output.
+  function realTokensOf(c) {
+    const names = [...c.displays, ...c.renameTargets].map(parseName);
+    const iniTokens = new Set([...c.initials, ...names.map(p => p.ini).filter(Boolean)].map(x => x.toLowerCase()));
+    const out = new Set();
+    for (const p of names) tokens(p.sur).forEach(t => out.add(t));
+    // Ids are built from "initial + surname"; the initial part alone identifies nobody.
+    for (const id of c.ids) tokens(id).forEach(t => { if (!iniTokens.has(t)) out.add(t); });
+    // Format vocabulary, not names: reserved-block ids start with "reserved-", and these words are
+    // also legitimate values of the advisory "type" field.
+    for (const w of FORMAT_WORDS) out.delete(w);
+    return out;
+  }
+
+  /* ---------- one attempt at an order-preserving set of replacements ---------- */
+  function buildMaps(c, rand, pool) {
+    // Ids: sequential, in the same sorted order as the real ids.
+    const idMap = new Map();
+    [...c.ids].sort().forEach((id, i) => idMap.set(id, "adv-" + String(i + 1).padStart(3, "0")));
+
+    // Initials: first letters move by an order-preserving random map; second letters likewise,
+    // per first letter. "T" and "Th" keep their relationship because they share the first letter.
+    const names = [...c.displays, ...c.renameTargets].map(parseName);
+    const iniSet = new Set([...c.initials].filter(x => /^[A-Z][a-z]?$/.test(x)));
+    names.forEach(p => { if (p.ini) iniSet.add(p.ini); });
+    const firsts = [...new Set([...iniSet].map(x => x[0]))].sort();
+    const lam = sampleSorted(UPPER, firsts.length, rand);
+    const sigma = new Map();
+    firsts.forEach((f, i) => {
+      const seconds = [...new Set([...iniSet].filter(x => x.length === 2 && x[0] === f).map(x => x[1]))].sort();
+      const tau = sampleSorted(LOWER, seconds.length, rand);
+      seconds.forEach((s, j) => sigma.set(f + s, lam[i] + tau[j]));
+      if (iniSet.has(f)) sigma.set(f, lam[i]);
+    });
+
+    // Surnames: order-preserving map into the invented pool. Same real surname -> same invented one.
+    const surSet = new Set();
+    names.forEach(p => { if (p.ini) surSet.add(p.sur); });
+    [...c.renameTargets].map(parseName).forEach(p => surSet.add(p.sur));
+    const surs = [...surSet].sort(cmp);
+    const chosen = sampleSorted(pool, surs.length, rand);
+    if (!chosen) throw new Error("Not enough invented surnames for this many advisors.");
+    const mu = new Map(surs.map((s, i) => [s, chosen[i]]));
+    const used = new Set(chosen.map(w => w.toLowerCase()));
+    let spare = shuffle(pool.filter(w => !used.has(w.toLowerCase())), rand);
+
+    const nameMap = new Map();
+    const mapName = p => (p.ini ? sigma.get(p.ini) + p.sep + mu.get(p.sur) : mu.get(p.sur));
+    const disp = [...c.displays].sort(cmp);
+    for (const d of disp) { const p = parseName(d); if (p.ini || mu.has(p.sur)) nameMap.set(d, mapName(p)); }
+    // Names with no initial (reserved blocks, mostly): pick an invented word that sorts between its neighbours.
+    for (let i = 0; i < disp.length; i++) {
+      const d = disp[i];
+      if (nameMap.has(d)) continue;
+      let lo = null, hi = null;
+      for (let j = i - 1; j >= 0; j--) if (nameMap.has(disp[j])) { lo = nameMap.get(disp[j]); break; }
+      for (let j = i + 1; j < disp.length; j++) if (nameMap.has(disp[j])) { hi = nameMap.get(disp[j]); break; }
+      const k = spare.findIndex(w => (lo === null || cmp(lo, w) < 0) && (hi === null || cmp(w, hi) < 0));
+      if (k < 0) return null;
+      nameMap.set(d, spare[k]);
+      spare = spare.slice(0, k).concat(spare.slice(k + 1));
+    }
+    for (const t of c.renameTargets) if (!nameMap.has(t)) nameMap.set(t, mapName(parseName(t)));
+    return { idMap, sigma, mu, nameMap };
+  }
+
+  // Does sorting by invented display give the same order as sorting by real display, in every list?
+  function orderPreserved(c, maps) {
+    for (const list of c.advLists) {
+      const real = list.slice().sort((a, b) => cmp(a.display || "", b.display || "")).map(a => maps.idMap.get(a.id));
+      const inv = list.map(a => ({ id: maps.idMap.get(a.id), d: a.display ? maps.nameMap.get(a.display) : "" }))
+                      .sort((a, b) => cmp(a.d, b.d)).map(x => x.id);
+      if (real.join("\n") !== inv.join("\n")) return false;
+    }
+    return true;
+  }
+
+  /* ---------- build the output from the allow-list ---------- */
+  function build(doc, batches, maps, realTokens, dropped) {
+    const id = x => maps.idMap.get(x);
+    const nm = x => maps.nameMap.get(x);
+    const ini = x => (!x ? "" : (maps.sigma.get(x) ?? ""));
+    const safeKey = k => (/^[A-Za-z]{1,30}$/.test(k) && !realTokens.has(k.toLowerCase())) ? k : "(field)";
+    const drop = (obj, allowed, where) => {
+      for (const k of Object.keys(obj || {})) if (!allowed.includes(k)) dropped.add(where + "." + safeKey(k));
+    };
+    const csIds = new Map();
+    (doc.changeSets || []).forEach((cs, i) => csIds.set(cs.id, "cs-" + String(i + 1).padStart(3, "0")));
+
+    const adv = (a, where) => {
+      drop(a, ALLOWED.advisory, where);
+      const o = { id: id(a.id), display: a.display ? nm(a.display) : "" };
+      if ("initial" in a) o.initial = ini(a.initial);
+      for (const k of ["type", "count", "grade"]) if (k in a) o[k] = a[k];
+      return o;
+    };
+    const asg = m => { const o = {}; for (const [k, v] of Object.entries(m || {})) o[k] = id(v); return o; };
+    const unknownKinds = [];
+    const req = (r, where) => {
+      const allowed = ALLOWED[r.kind];
+      if (!["rename", "move", "size", "rotate"].includes(r.kind)) { unknownKinds.push(where); return { kind: "unknown" }; }
+      drop(r, allowed, where + "." + r.kind);
+      switch (r.kind) {
+        case "rename": return { kind: "rename", id: id(r.id), to: (typeof r.to === "string" && r.to.trim()) ? nm(r.to.trim()) : "" };
+        case "move":   return { kind: "move", from: id(r.from), to: id(r.to), n: r.n };
+        case "size": { const o = { kind: "size", id: id(r.id), delta: r.delta }; if ("reason" in r) o.reason = ""; return o; }
+        case "rotate": return { kind: "rotate", outIds: (r.outIds || []).map(id), inIds: (r.inIds || []).map(id) };
+      }
+    };
+    const step = (s, where) => {
+      drop(s, ALLOWED.step, where);
+      const o = { t: "", why: "" };
+      if ("cards" in s) o.cards = s.cards;
+      return o;
+    };
+    const changeSet = cs => {
+      const w = "changeSets[]";
+      drop(cs, ALLOWED.changeSet, w);
+      const o = { id: csIds.get(cs.id), term: cs.term || "", detail: "", at: cs.at,
+        requests: (cs.requests || []).map(r => req(r, w + ".requests[]")),
+        steps: (cs.steps || []).map(s => step(s, w + ".steps[]")),
+        chapelLowers: (cs.chapelLowers || []).map(id) };
+      if (cs.snap) {
+        drop(cs.snap, ALLOWED.snap, w + ".snap");
+        o.snap = { advisories: (cs.snap.advisories || []).map(a => adv(a, w + ".snap.advisories[]")),
+                   assignments: asg(cs.snap.assignments), areas: cs.snap.areas };
+      }
+      return o;
+    };
+
+    drop(doc, ALLOWED.document, "document");
+    const baseline = { version: doc.version, kind: doc.kind || "seating", title: "Synthetic fixture" };
+    for (const k of ["activePlan", "academicYear"]) if (k in doc) baseline[k] = doc[k];
+    Object.assign(baseline, {
+      venues: doc.venues, areas: doc.areas, docColors: doc.docColors, docColorNames: doc.docColorNames,
+      advisories: (doc.advisories || []).map(a => adv(a, "advisories[]")),
+      assignments: asg(doc.assignments),
+      changeSets: (doc.changeSets || []).map(changeSet),
+      currentSet: doc.currentSet ? (csIds.get(doc.currentSet) ?? null) : null,
+    });
+    const scenarios = {};
+    for (const b of batches) scenarios[b.key] = b.requests.map(r => req(r, "scenario[]"));
+    return { baseline, scenarios, unknownKinds };
+  }
+
+  /* ---------- checks ---------- */
+  function scan(node, path, real, hits) {
+    if (typeof node === "string") { if (tokens(node).some(t => real.has(t))) hits.push(path); return; }
+    if (Array.isArray(node)) { node.forEach(x => scan(x, path + "[]", real, hits)); return; }
+    if (node && typeof node === "object") for (const [k, v] of Object.entries(node)) {
+      const seg = SCHEMA.has(k) ? "." + k : "{…}";
+      if (tokens(k).some(t => real.has(t))) hits.push(path + seg + " (key)");
+      scan(v, path + seg, real, hits);
+    }
+  }
+  // Room layout is kept verbatim and is already public, so a match there is a warning, not a failure.
+  const isLayoutPath = p => /\.(venues|areas|docColors|docColorNames)([.\[{ ]|$)/.test(p) || /\.assignments\{…\} \(key\)$/.test(p);
+  function scanLeaks(out, real) {
+    const hits = [];
+    scan(out, "output", real, hits);
+    const tally = list => { const m = new Map(); list.forEach(p => m.set(p, (m.get(p) || 0) + 1)); return [...m]; };
+    return { leaks: tally(hits.filter(p => !isLayoutPath(p))), layout: tally(hits.filter(isLayoutPath)) };
+  }
+
+  function structureProblems(doc, batches, out, maps) {
+    const P = [];
+    const id = x => maps.idMap.get(x);
+    const sameAdv = (A, B, where) => {
+      if (A.length !== B.length) { P.push(where + ": advisory count differs"); return; }
+      A.forEach((a, i) => {
+        const b = B[i];
+        if (b.id !== id(a.id)) P.push(where + ": an id was not mapped consistently");
+        for (const k of ["count", "grade", "type"]) if (a[k] !== b[k]) P.push(where + ": a " + k + " changed");
+        if (a.initial && !b.initial) P.push(where + ": an initial was lost");
+      });
+    };
+    const sameAsg = (A, B, where) => {
+      const ka = Object.keys(A || {}), kb = Object.keys(B || {});
+      if (ka.length !== kb.length) P.push(where + ": number of assigned seats differs");
+      for (const k of ka) if (B[k] !== id(A[k])) { P.push(where + ": a seat assignment differs"); break; }
+    };
+    sameAdv(doc.advisories || [], out.baseline.advisories, "current advisories");
+    sameAsg(doc.assignments, out.baseline.assignments, "current assignments");
+    const csA = doc.changeSets || [], csB = out.baseline.changeSets;
+    if (csA.length !== csB.length) P.push("number of saved versions differs");
+    csA.forEach((cs, i) => {
+      const o = csB[i], w = "version " + (i + 1);
+      if ((cs.requests || []).length !== o.requests.length) P.push(w + ": request count differs");
+      if ((cs.steps || []).length !== o.steps.length) P.push(w + ": step count differs");
+      if ((cs.chapelLowers || []).length !== o.chapelLowers.length) P.push(w + ": chapel-lowers list differs");
+      if (cs.snap) { sameAdv(cs.snap.advisories || [], o.snap.advisories, w + " snapshot");
+                     sameAsg(cs.snap.assignments, o.snap.assignments, w + " snapshot"); }
+    });
+    for (const b of batches) {
+      const o = out.scenarios[b.key] || [];
+      if (o.length !== b.requests.length) P.push("scenario " + b.key + ": request count differs");
+      b.requests.forEach((r, i) => { if (o[i] && o[i].kind !== r.kind) P.push("scenario " + b.key + ": a request kind differs"); });
+    }
+    // Shared surnames stay shared; different surnames stay different.
+    const surOf = new Map();
+    for (const [real, inv] of maps.nameMap) {
+      const a = parseName(real).sur, b = parseName(inv).sur;
+      if (surOf.has(a) && surOf.get(a) !== b) P.push("a shared surname was split into two invented ones");
+      surOf.set(a, b);
+    }
+    const invSurs = [...surOf.values()].map(s => s.toLowerCase());
+    if (new Set(invSurs).size !== invSurs.length) P.push("two different surnames became the same invented one");
+    return [...new Set(P)];
+  }
+
+  /* ---------- main entry ---------- */
+  function anonymize(doc, batches, seed) {
+    const failures = [], notes = [];
+    const result = { ok: false, failures, notes, warnings: [], dropped: [], out: null };
+    if (!doc || typeof doc !== "object" || Array.isArray(doc) || !Array.isArray(doc.advisories) ||
+        !doc.assignments || typeof doc.assignments !== "object") {
+      failures.push("The document doesn't look like a seating document (it needs advisories and assignments).");
+      return result;
+    }
+    for (const b of batches) {
+      if (!Array.isArray(b.requests) || !b.requests.every(r => r && typeof r === "object" && typeof r.kind === "string")) {
+        failures.push("Batch file " + b.key + " isn't a list of requests.");
+      }
+    }
+    if (failures.length) return result;
+
+    const c = collect(doc, batches);
+    const real = realTokensOf(c);
+    const pool = inventedPool(real);
+    let maps = null, attempts = 0;
+    try {
+      while (!maps && attempts < 500) {
+        const m = buildMaps(c, rng(seed * 1000003 + attempts), pool);
+        attempts++;
+        if (m && orderPreserved(c, m)) maps = m;
+      }
+    } catch (e) { failures.push(e.message); return result; }
+    if (!maps) { failures.push("Could not find invented names that keep the same alphabetical order (tried 500 times). Try another seed."); return result; }
+
+    const dropped = new Set();
+    const built = build(doc, batches, maps, real, dropped);
+    if (built.unknownKinds.length) failures.push(built.unknownKinds.length + " request(s) of an unknown kind; refusing to guess what they contain.");
+    const out = { baseline: built.baseline, scenarios: built.scenarios };
+
+    const scanRes = scanLeaks(out, real);
+    for (const [p, n] of scanRes.leaks) failures.push("A real name or id is still present at " + p + " (" + n + "×).");
+    for (const [p, n] of scanRes.layout) result.warnings.push("Room layout text at " + p + " contains a word that matches an advisor's name (" + n + "×). Layout is kept as-is; check this is a room name, not a person.");
+    for (const p of structureProblems(doc, batches, out, maps)) failures.push("Structure check: " + p + ".");
+
+    const iniChanged = [...maps.sigma].filter(([a, b]) => a !== b).length;
+    notes.push(c.advLists[0].length + " advisories in the current seating; " + (c.advLists.length - 1) + " saved versions.");
+    notes.push(c.displays.size + " distinct display names, " + maps.mu.size + " surnames replaced.");
+    notes.push(maps.sigma.size + " distinct initials, " + iniChanged + " changed to a different letter.");
+    notes.push(c.ids.size + " ids replaced.");
+    for (const b of batches) notes.push("Scenario " + b.key + ": " + b.requests.length + " requests.");
+    notes.push("Found an order-preserving set of names on attempt " + attempts + ".");
+    result.dropped = [...dropped];
+    result.out = out;
+    result.ok = failures.length === 0;
+    return result;
+  }
+
+  function moduleText(out, seed) {
+    const meta = { seed, generated: new Date().toISOString().slice(0, 10), tool: "tools/anonymize.html" };
+    return "// Synthetic fixtures generated by tools/anonymize.html. Do not edit by hand; regenerate instead.\n" +
+           "// Every name and id is invented. Seats, counts and grades mirror a real term so planner results match.\n" +
+           "export const meta = " + JSON.stringify(meta) + ";\n" +
+           "export const baseline = " + JSON.stringify(out.baseline, null, 1) + ";\n" +
+           "export const scenarios = " + JSON.stringify(out.scenarios, null, 1) + ";\n";
+  }
+
+  function scenarioKey(filename, taken) {
+    const m = /scenario[ _-]?([a-z])(?![a-z])/i.exec(filename);
+    let k = m ? m[1].toUpperCase() : "batch" + (taken.size + 1);
+    while (taken.has(k)) k = k + "_";
+    taken.add(k);
+    return k;
+  }
+
+  return { anonymize, moduleText, scanLeaks, scenarioKey, parseName, tokens, cmp };
+})();
+
+/* ============================================================
+   Self-test on invented sample data with the awkward cases.
+   ============================================================ */
+function sampleInput() {
+  const areas = {
+    "MF-A": { name: "Rows 2–3", group: "chapel-main", col: 0, band: "blocks",
+              rows: [{ label: "2", seats: 6 }, { label: "3", seats: 6 }],
+              ends: [{ side: "right", doc: "Left Aisle", order: 1 }] },
+    "JB-1": { name: "Front", group: "jbh", col: 0, band: "blocks", rows: [{ label: "A", seats: 4 }], ends: [] },
+  };
+  const venues = [{ id: "chapel-main", name: "Cochran Chapel — Main Floor", plan: "shared" },
+                  { id: "jbh", name: "John Barry Hall", plan: "B" }];
+  const advisories = [
+    { id: "r-alvarez", display: "R. Alvarez", initial: "R", type: "advisory", count: 3, grade: "10th" },
+    { id: "k-alvarez", display: "K. Alvarez", initial: "K", type: "advisory", count: 2, grade: "10th" },
+    { id: "t-chen-whitfield", display: "T. Chen-Whitfield", initial: "T", type: "advisory", count: 2, grade: "11th; 12th" },
+    { id: "m-delacroix", display: "J. Okonkwo", initial: "J", type: "advisory", count: 3, grade: "12th/PG" },
+    { id: "th-ng", display: "Th. Ng", initial: "Th", type: "advisory", count: 2, grade: "9th" },
+    { id: "b-hall", display: "B. Hall", initial: "B", type: "advisory", count: 1, grade: "11th" },
+    { id: "reserved-visiting-guests", display: "Visiting guests", type: "reserved", count: 0, grade: "" },
+  ];
+  const assignments = { "MF-A|2|0": "r-alvarez", "MF-A|2|1": "r-alvarez", "MF-A|2|2": "k-alvarez",
+    "MF-A|3|0": "t-chen-whitfield", "MF-A|3|1": "m-delacroix", "JB-1|A|0": "th-ng", "JB-1|A|1": "b-hall",
+    "JB-1|A|3": "reserved-visiting-guests" };
+  // Before the handover, the same advisory was labelled with the previous advisor's name.
+  const snapAdv = advisories.map(a => a.id === "m-delacroix" ? { ...a, display: "M. Delacroix", initial: "M" } : { ...a });
+  const doc = {
+    version: 4, kind: "seating", title: "ASM 2026–27 Alvarez test", venues, areas,
+    docColors: { "Left Aisle": "C0392B" }, docColorNames: { "Left Aisle": "red" },
+    advisories, assignments,
+    changeSets: [{ id: "csabc123", term: "Fall 2026", detail: "Delacroix to Okonkwo handover", at: 1764547200000,
+      requests: [{ kind: "rename", id: "m-delacroix", to: "J. Okonkwo" },
+                 { kind: "size", id: "r-alvarez", delta: -1, reason: "Priya moved to Chen-Whitfield" }],
+      steps: [{ t: "Rename M. Delacroix to J. Okonkwo", why: "A name change moves nobody", cards: 0 }],
+      chapelLowers: ["r-alvarez", "k-alvarez"],
+      snap: { advisories: snapAdv, assignments: { ...assignments }, areas } }],
+    currentSet: "csabc123", savedAt: "2026-11-30T12:00:00Z", personalNote: "Alvarez",
+  };
+  const batches = [{ key: "A", requests: [
+    { kind: "move", from: "r-alvarez", to: "k-alvarez", n: 1 },
+    { kind: "rename", id: "th-ng", to: "S. Ferreira" },
+    { kind: "rotate", outIds: ["r-alvarez"], inIds: ["k-alvarez"] } ] }];
+  return { doc, batches };
+}
+
+function selfTest() {
+  const T = [];
+  const check = (name, pass, detail) => T.push({ name, pass: !!pass, detail: detail || "" });
+  const clone = x => JSON.parse(JSON.stringify(x));
+  const { doc, batches } = sampleInput();
+  const r = Anon.anonymize(clone(doc), clone(batches), 1);
+  check("Sample anonymizes with every check passing", r.ok, r.failures.join(" | "));
+  if (!r.out) return T;
+  const B = r.out.baseline, S = r.out.scenarios;
+
+  const words = new Set(["alvarez","chen","whitfield","delacroix","okonkwo","ng","hall","ferreira","priya","visiting","guests","handover"]);
+  const s = Anon.scanLeaks(r.out, words);
+  check("No sample name appears anywhere outside room layout", s.leaks.length === 0, s.leaks.map(x => x[0]).join(", "));
+  check("“Hall” in the venue name is flagged as a layout warning, not dropped", s.layout.length > 0 && r.warnings.length > 0);
+
+  const byId = Object.fromEntries(B.advisories.map(a => [a.id, a]));
+  const ra = B.advisories[0], ka = B.advisories[1];
+  const sur = a => Anon.parseName(a.display).sur;
+  check("Shared surname stays shared (two Alvarez advisories)", sur(ra) === sur(ka), ra.display + " / " + ka.display);
+  check("…with different initials", ra.initial !== ka.initial && ra.initial && ka.initial);
+  check("Hyphenated surname replaced", !/chen|whitfield/i.test(B.advisories[2].display), B.advisories[2].display);
+  check("Two-letter initial keeps its shape", /^[A-Z][a-z]\. /.test(B.advisories[4].display), B.advisories[4].display);
+
+  const snapM = B.changeSets[0].snap.advisories[3], curM = B.advisories[3];
+  check("Renamed advisory: same id before and after", snapM.id === curM.id);
+  check("Renamed advisory: old and new names both replaced, and different", snapM.display !== curM.display &&
+        !/delacroix|okonkwo/i.test(snapM.display + curM.display), snapM.display + " → " + curM.display);
+  check("Rename request target matches the new invented name", B.changeSets[0].requests[0].to === curM.display);
+
+  const order = list => list.map((a, i) => ({ i, d: a.display })).sort((x, y) => Anon.cmp(x.d, y.d)).map(x => x.i).join();
+  check("Alphabetical order of advisories unchanged", order(doc.advisories) === order(B.advisories));
+  check("Alphabetical order unchanged in the saved version", order(doc.changeSets[0].snap.advisories) === order(B.changeSets[0].snap.advisories));
+  check("Counts, grades and types unchanged", doc.advisories.every((a, i) =>
+        a.count === B.advisories[i].count && a.grade === B.advisories[i].grade && a.type === B.advisories[i].type));
+  check("Seat assignments map one-to-one", Object.keys(doc.assignments).every(k => B.assignments[k] && B.assignments[k] === byId[B.assignments[k]].id) &&
+        Object.keys(B.assignments).length === Object.keys(doc.assignments).length);
+
+  const cs = B.changeSets[0];
+  check("Free text emptied (reason, detail, step text)", cs.detail === "" && cs.requests[1].reason === "" &&
+        cs.steps[0].t === "" && cs.steps[0].why === "" && cs.steps[0].cards === 0);
+  check("Title replaced", B.title === "Synthetic fixture");
+  check("Unknown field dropped and reported", !("personalNote" in B) && r.dropped.includes("document.personalNote"), r.dropped.join(", "));
+  check("Scenario request kinds and order kept", S.A.map(x => x.kind).join() === "move,rename,rotate");
+  check("Scenario rename target replaced", !/ferreira/i.test(S.A[1].to) && /^[A-Z]\. /.test(S.A[1].to), S.A[1].to);
+
+  const r2 = Anon.anonymize(clone(doc), clone(batches), 1);
+  check("Same seed gives identical output", JSON.stringify(r2.out) === JSON.stringify(r.out));
+  const r3 = Anon.anonymize(clone(doc), clone(batches), 2);
+  check("Different seed gives different names", r3.ok && JSON.stringify(r3.out.baseline.advisories) !== JSON.stringify(B.advisories));
+
+  const leaky = clone(r.out); leaky.baseline.advisories[0].display = "R. Alvarez";
+  check("Leak detector catches a real name slipped back in", Anon.scanLeaks(leaky, words).leaks.length > 0);
+  const leaky2 = clone(r.out); leaky2.scenarios.A[0].note = "ask Okonkwo";
+  check("Leak detector catches a name in an unexpected place", Anon.scanLeaks(leaky2, words).leaks.length > 0);
+
+  const bad = Anon.anonymize({ areas: {} }, [], 1);
+  check("Refuses a layout-only file", !bad.ok && bad.failures.length > 0);
+  const badKind = Anon.anonymize(clone(doc), [{ key: "Z", requests: [{ kind: "mystery", who: "Alvarez" }] }], 1);
+  check("Refuses a request kind it doesn't understand", !badKind.ok);
+  return T;
+}
+
+/* ============================================================
+   Page wiring
+   ============================================================ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+let pendingText = null;
+
+function show(html) { $("#out").innerHTML = html; }
+function li(cls, text) { return '<li class="' + cls + '">' + esc(text) + "</li>"; }
+
+async function readJson(file) {
+  const text = await file.text();
+  try { return JSON.parse(text.replace(/^﻿/, "")); }
+  catch { throw new Error("One of the chosen files isn't valid JSON."); }   // never echo file content
+}
+
+$("#run").onclick = async () => {
+  pendingText = null; $("#download").style.display = "none";
+  const docFile = $("#docFile").files[0];
+  if (!docFile) { show('<ul class="report">' + li("bad", "Choose the year document first.") + "</ul>"); return; }
+  let doc, batches = [];
+  try {
+    doc = await readJson(docFile);
+    const taken = new Set();
+    for (const f of $("#batchFiles").files) {
+      const j = await readJson(f);
+      batches.push({ key: Anon.scenarioKey(f.name, taken), requests: Array.isArray(j) ? j : (j && j.requests) });
+    }
+  } catch (e) { show('<ul class="report">' + li("bad", e.message) + "</ul>"); return; }
+
+  const seed = Math.max(1, parseInt($("#seed").value, 10) || 1);
+  const r = Anon.anonymize(doc, batches, seed);
+  let h = '<h2>Result</h2><ul class="report">';
+  h += li(r.ok ? "ok headline" : "bad headline", r.ok ? "All checks passed. You can download the file."
+                                                     : "Not safe to use. Nothing was produced.");
+  r.failures.forEach(f => { h += li("bad", f); });
+  if (r.ok) {
+    h += li("ok", "No real surname or id appears anywhere outside the room layout.");
+    h += li("ok", "Alphabetical order of advisories is the same as the original, in every version.");
+    h += li("ok", "Every seat assignment, count, grade and version matches the original.");
+  }
+  r.warnings.forEach(w => { h += li("warn", w); });
+  r.notes.forEach(n => { h += li("info", n); });
+  if (r.dropped.length) h += li("info", "Fields dropped because they aren't recognised: " + r.dropped.join(", "));
+  h += "</ul>";
+  if (batches.length) {
+    h += '<p class="muted">Scenario files were labelled: ' +
+         batches.map(b => esc(b.key)).join(", ") + " (in the order you chose them).</p>";
+  }
+  show(h);
+  if (r.ok) { pendingText = Anon.moduleText(r.out, seed); $("#download").style.display = "inline-block"; }
+};
+
+$("#download").onclick = () => {
+  if (!pendingText) return;
+  const url = URL.createObjectURL(new Blob([pendingText], { type: "text/javascript" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = "synthetic-fixtures.js";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+$("#selftest").onclick = () => {
+  let T;
+  try { T = selfTest(); } catch (e) { T = [{ name: "Self-test crashed: " + e.message, pass: false, detail: "" }]; }
+  const passed = T.filter(t => t.pass).length;
+  let h = '<h2>Self-test</h2><ul class="report">';
+  h += li(passed === T.length ? "ok headline" : "bad headline", passed + " of " + T.length + " passed");
+  T.forEach(t => { h += li(t.pass ? "ok" : "bad", t.name + (t.detail && !t.pass ? " — " + t.detail : "")); });
+  h += "</ul>";
+  show(h);
+};
+</script>
+</body>
+</html>
