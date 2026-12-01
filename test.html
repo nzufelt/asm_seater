@@ -223,6 +223,10 @@ async function posterChecks(N, html) {
     /12th \/ PG/.test(key) && !/PA Blue|Orange Accent|Green Accent|Abbot Blue/.test(key), key);
   check("poster key: no “empty seat” or “loose chair”", !/empty seat|loose chair/.test(key), key);
   check("poster: no footer sentence", !/Squares are fixed seats/.test(html));
+  check("poster: no title or subtitle", !doc.querySelector("h1, .sub"));
+  const firstPage = doc.querySelector(".page");
+  check("poster: the key is at the bottom left of the chapel page",
+    firstPage && firstPage.lastElementChild.classList.contains("legend"));
 
   // Pages: the chapel on page 1, the plan's own room on page 2.
   const pages = [...doc.querySelectorAll(".page")].map(p => [...p.querySelectorAll("section h3")].map(h => h.textContent));
@@ -253,14 +257,17 @@ async function posterChecks(N, html) {
   const pg = [...f.contentDocument.querySelectorAll(".page")].map(p => {
     const z = parseFloat(p.style.zoom), w = p.offsetWidth * z, h = p.offsetHeight * z;
     return { z: +z.toFixed(3), rh: parseFloat(p.style.getPropertyValue("--rh")), w: +(w / W).toFixed(3), h: +(h / H).toFixed(3),
-             left: +((parseFloat(p.style.marginLeft) || 0) * z / W).toFixed(3) };
+             left: +((parseFloat(p.style.marginLeft) || 0) * z / W).toFixed(3),
+             top: +((parseFloat(p.style.marginTop) || 0) * z / H).toFixed(3) };
   });
   f.remove();
   const [c, k] = pg;
   check("poster: the chapel page fills the sheet's height (zoom, then taller rows), without overflowing",
     pg.length === 2 && c.h > 0.95 && c.h <= 1 && c.w <= 1 && c.rh >= 14, JSON.stringify(c));
-  check("poster: the plan room's page uses the chapel's scale and row height, centred, without overflowing",
-    k && k.rh === c.rh && k.z <= c.z && k.w <= 1 && k.h <= 1 && Math.abs(k.left * 2 + k.w - 0.98) < 0.02,
+  // Nick: the chapel's exact scale made Kemper too small; filling its sheet looked stretched.
+  check("poster: the plan room's page is larger than the chapel's scale, same row height, centred both ways, fits",
+    k && k.rh === c.rh && k.z > c.z && k.w <= 1 && k.h <= 1 &&
+    Math.abs(k.left * 2 + k.w - 0.98) < 0.02 && Math.abs(k.top * 2 + k.h - 0.98) < 0.02,
     JSON.stringify(k));
 }
 

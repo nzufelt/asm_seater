@@ -1,7 +1,7 @@
 // The printable poster map.
 import {run} from "./cards.js";
 import {BRAND, GRADE_LABEL, gradeKey, posterColors} from "./colors.js";
-import {isChair, planLabel, planVenues, runsOf, seatsInPlan, venuePlan} from "./layout.js";
+import {isChair, planVenues, runsOf, seatsInPlan, venuePlan} from "./layout.js";
 import {S} from "./state.js";
 import {advById, esc, key} from "./util.js";
 import {compareDoc, diffFor} from "./versions.js";
@@ -142,7 +142,6 @@ export function printMap(){
   body{font:11px/1.25 Arial,Helvetica,sans-serif;color:#111;margin:0;padding:14px 16px;background:#fff;
     -webkit-print-color-adjust:exact;print-color-adjust:exact}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
-  h1{font-size:20px;margin:0 0 1px} .sub{font-size:12px;color:#555;margin:0 0 10px}
   h3{font-size:14px;margin:16px 0 5px;color:#001D64;border-bottom:2px solid #001D64;padding-bottom:2px}
   h4{margin:0 0 4px;font-size:8.5px;letter-spacing:.8px;text-transform:uppercase;color:#888;font-weight:700}
   section{page-break-inside:avoid}
@@ -172,7 +171,7 @@ export function printMap(){
   .olab{position:absolute;top:0;height:var(--rh);line-height:var(--rh);font-size:8.5px;font-weight:700;
     color:#10151f;white-space:nowrap}
   .olab.L{transform:translateX(-100%)}
-  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:#444;margin:0 0 6px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:#444;margin:12px 0 0}
   .lg i{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-2px;margin-right:4px}
   .lg i.dot{background-image:radial-gradient(rgba(10,20,40,.4) 1px,transparent 1.2px);background-size:5px 5px}
   .lg i.chg{background:#fff;border:1.6px solid #b8002e}
@@ -189,24 +188,23 @@ export function printMap(){
   <select onchange="fitPages(this.value)">
     <option value="letter">Letter</option><option value="tabloid">Tabloid 11\u00d717</option>
     <option value="poster" selected>Poster 24\u00d736</option></select></p>
-  <div id="sheet">${pageVenues.map((vs,i)=>'<div class="page">'+(i===0?`<h1>${esc(S.title)}</h1>
-  <p class="sub">Advisory seating map \u00b7 ${esc(planLabel())}${
-    diffOn?" \u00b7 changes since "+esc(compareDoc.name)+" outlined in red":""}</p>
-  <div class="legend">${legend}</div>`:'')+vs.map(v=>sectionOf[v.id]).join('')+'</div>').join('')}
+  <div id="sheet">${pageVenues.map((vs,i)=>'<div class="page">'+vs.map(v=>sectionOf[v.id]).join('')+
+    (i===0?`<div class="legend">${legend}</div>`:'')+'</div>').join('')}
   </div>
   <script>
   // Landscape sheet sizes in inches, and the page margin.
   // Page 1 (the chapel) is zoomed to the largest size that fits the sheet; if the width is what
   // limits it, its rows are then made taller until it fills the height too (text size unchanged).
-  // Later pages (Kemper or John Barry Hall) use page 1's zoom and row height, so the smaller room
-  // is not stretched, centred on the sheet; they shrink only if they would not fit.
-  var SHEET={letter:[11,8.5],tabloid:[17,11],poster:[36,24]}, MARGIN=.35, BASE=14;
+  // Later pages (Kemper or John Barry Hall) keep page 1's row height and sit part of the way
+  // (PLAN_ROOM) from page 1's zoom towards filling their own sheet, centred both ways.
+  // PLAN_ROOM: 0 = exactly the chapel's scale (Nick: too small), 1 = fill the sheet (too stretched).
+  var SHEET={letter:[11,8.5],tabloid:[17,11],poster:[36,24]}, MARGIN=.35, BASE=14, PLAN_ROOM=0.5;
   function fitPages(v){
     var wh=SHEET[v], s=document.getElementById("pcss");
     s.textContent=s.textContent.replace(/@page\\{size:[^;]+;/,"@page{size:"+wh[0]+"in "+wh[1]+"in;");
     var W=(wh[0]-2*MARGIN)*96*0.98, H=(wh[1]-2*MARGIN)*96*0.98, first=null;
     document.querySelectorAll(".page").forEach(function(p,i){
-      p.style.zoom=1; p.style.marginLeft="0"; p.style.setProperty("--rh",BASE+"px");
+      p.style.zoom=1; p.style.marginLeft="0"; p.style.marginTop="0"; p.style.setProperty("--rh",BASE+"px");
       var z;
       if(!first){
         z=Math.min(W/p.offsetWidth,H/p.offsetHeight);
@@ -217,8 +215,10 @@ export function printMap(){
         first={z:z,rh:lo};
       }else{
         p.style.setProperty("--rh",first.rh+"px");
-        z=Math.min(first.z,W/p.offsetWidth,H/p.offsetHeight);
+        var fill=Math.min(W/p.offsetWidth,H/p.offsetHeight);
+        z=Math.min(fill,first.z+PLAN_ROOM*(fill-first.z));
         p.style.marginLeft=Math.max(0,(W/z-p.offsetWidth)/2)+"px";
+        p.style.marginTop=Math.max(0,(H/z-p.offsetHeight)/2)+"px";
       }
       p.style.zoom=z;
     });
