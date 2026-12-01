@@ -23,12 +23,14 @@ export function printMap(){
   const live=planVenues();
   // Every label sits inside its own bar (Nick, 2026-12-01: no labels beside rows). Seats are made
   // just wide enough that every run of 2 or more seats holds its full name and count; one-seat
-  // runs would need seats ~3x wider, so their text shrinks to fit instead.
+  // runs would need seats ~3x wider, so their text shrinks to fit instead. Each band of a room
+  // (wings, blocks, benches...) gets its own seat width, so the long front wings do not force wide
+  // seats, and wide empty margins, on the blocks (Nick's markup, 2026-12-01).
   const labelOf=run=>posterName((advById(run.id)||{display:"?"}).display)+" "+run.n;
-  let SW=14;                               // never narrower than a square seat
-  live.forEach(v=>Object.entries(S.areas).forEach(([id,a])=>{if(a.group!==v.id)return;
-    a.rows.forEach(r=>runsOf(id,r).forEach(run=>{if(run.n<2)return;
-      SW=Math.max(SW,Math.ceil((textWidth(labelOf(run))+6+GAP)/run.n-GAP));}));}));
+  const seatWidthFor=list=>{let w=14;      // never narrower than a square seat
+    list.forEach(([id,a])=>a.rows.forEach(r=>runsOf(id,r).forEach(run=>{if(run.n<2)return;
+      w=Math.max(w,Math.ceil((textWidth(labelOf(run))+6+GAP)/run.n-GAP));})));
+    return w;};
   const diffOn=!!compareDoc;
   const changedIds=new Set();
   if(diffOn)S.advisories.forEach(a=>{const d=diffFor(a);if(d.state!=="same")changedIds.add(a.id);});
@@ -47,35 +49,27 @@ export function printMap(){
     const areas=Object.entries(S.areas).filter(([id,a])=>a.group===v.id)
       .sort((a,b)=>(a[1].col||0)-(b[1].col||0));
     const bandOf=a=>a[1].band||"blocks";
-    const sig=bn=>areas.filter(a=>bandOf(a)===bn).map(a=>a[1].col||0)
-      .sort((x,y)=>x-y).join(",");
     // Each run's label, inside its bar; shrunk to fit if the bar is too short (one-seat runs).
-    const placed=(id,r)=>runsOf(id,r).map(run=>{
+    const placed=(id,r,SW)=>runsOf(id,r).map(run=>{
       const txt=labelOf(run), w=run.n*(SW+GAP)-GAP, tw=textWidth(txt);
       return {run,txt,w,size:tw+6<=w?0:Math.max(4,8.5*(w-6)/tw)};
     });
-    // Seat widths are shared by blocks in the same column of bands with the same column set, so
-    // columns stay aligned (decisions.md).
-    const widthsFor={};
-    [...new Set(areas.map(bandOf))].forEach(bn=>{
-      const s=sig(bn); if(!widthsFor[s])widthsFor[s]={};
-      areas.filter(a=>bandOf(a)===bn).forEach(([id,a])=>{const c=a.col||0;
-        widthsFor[s][c]=Math.max(widthsFor[s][c]||0,Math.max.apply(null,a.rows.map(r=>r.seats)));});
-    });
+    // On the poster each block is as wide as its own widest row: no padding to line columns up
+    // across bands (that rule, decisions.md, is for the working map). Seat widths differ by band.
     const bands=[...new Set(areas.map(a=>a[1].band||"blocks"))];
     const order=["wings","blocks","back","backrow","benches"];
     bands.sort((a,b)=>order.indexOf(a)-order.indexOf(b));
     bands.forEach(bn=>{
-      body+='<div class="band">';
-      areas.filter(a=>(a[1].band||"blocks")===bn).forEach(([id,a])=>{
-        const widest=Math.max.apply(null,a.rows.map(r=>r.seats));
-        const colSeats=(widthsFor[sig(bn)]||{})[a.col||0]||widest;
+      const inBand=areas.filter(a=>bandOf(a)===bn), SW=seatWidthFor(inBand);
+      body+=`<div class="band" style="--sw:${SW}px">`;
+      inBand.forEach(([id,a])=>{
+        const widest=Math.max.apply(null,a.rows.map(r=>r.seats)), colSeats=widest;
         body+=`<div class="block"><h4>${esc(a.name)}</h4>`;
         a.rows.forEach(r=>{
           const pad=widest-r.seats;
           const lead=a.align==="center"?Math.floor(pad/2):(a.align==="right"?pad:0);
           const colOff=(colSeats-widest)/2;   // .seats is already centred inside .seatcol by CSS
-          const ps=placed(id,r);
+          const ps=placed(id,r,SW);
           body+=`<div class="rw${r.gapAfter?" gapAfter":""}"><span class="rl">${esc(r.label)}</span>`;
           body+=`<span class="seatcol" style="width:${colSeats*(SW+GAP)}px">`+
                 `<span class="seats" style="width:${widest*(SW+GAP)}px">`;
@@ -128,7 +122,7 @@ export function printMap(){
   .rl{width:22px;text-align:right;font-size:8px;color:#888;flex:0 0 auto}
   .seats{display:flex;gap:${GAP}px;flex:0 0 auto}
   .pad{flex:0 0 auto}
-  .s{width:${SW}px;height:var(--rh);border-radius:2px;background:#e8ebf2;flex:0 0 auto}
+  .s{width:var(--sw);height:var(--rh);border-radius:2px;background:#e8ebf2;flex:0 0 auto}
   .s.ch{border-radius:50%}
   .s.em{background:#fff;border:1px dashed #ccd2e0}
   .s.d11{background-image:radial-gradient(rgba(10,20,40,.34) 1px,transparent 1.2px);background-size:5px 5px}
