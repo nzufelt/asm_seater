@@ -7,8 +7,22 @@ Requirements settled in conversation. Ordered by what is needed first: Nick sets
 The only urgent item. Nick's order (2026-12-01): GitHub Pages deploy, then this, then the
 rotation rewrite.
 
-- **What to change is not settled yet.** Start by gathering it from Nick, ideally from a real
-  printout or the poster as it is used, then iterate in short rounds.
+**How it is used:** posted outside the chapel so students can find their seats, and emailed to
+advisors so they can plan with their advisories. The alpha list is used the same way. So it must
+read from a distance on a wall and on screen or a home printer.
+
+**Round 1, agreed with Nick from a marked-up printout of the synthetic v2 poster (2026-12-01):**
+
+- Key: drop the colour names ("PA Blue", "Orange Accent", "Green Accent", "Abbot Blue"); keep the
+  grade labels. Drop the "empty seat" and "loose chair" entries.
+- Drop the footer sentence (it also repeated itself).
+- **Use the side white space: both** scale the map up so the rooms span the page width, **and**
+  put any name that still does not fit beside its row.
+- **No truncated names, no bare counts.** Today a short run shows "Umb 2", and a one-seat run
+  shows just "1". Every run gets its full short name and count; if it does not fit inside the run,
+  it goes beside the row, on the side the run sits at or ends at. Rows hold at most two
+  advisories (John Barry Hall excepted, which should rarely overflow once scaled up).
+- Kemper landing alone on page 2 was not marked; leave page breaks as they are.
 - Code: `printMap` in `src/printmap.js` writes a whole page (its own CSS and a size selector) into
   a new window. Related bullets already on the backlog: show the initial when surnames clash on
   the printed map, and keep run capacities off it (item 6, Map view).
