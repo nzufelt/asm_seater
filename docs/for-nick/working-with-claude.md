@@ -72,7 +72,9 @@ learned. The first half is addressed to Claude; "How to use this file" at the en
 - **`scratch/` in the repo (git-ignored) is for passing files back and forth:** printouts Claude
   generates for Nick, and marked-up PDFs Nick hands back. Never committed.
 - **The app is live** at https://nzufelt.github.io/asm_seater/ (GitHub Pages, from `main`).
-  Pushing publishes. GitHub's login is Nick's: a classic token with `repo` scope, in his keychain
+  **Work on `dev`; `main` is the stable, published version** (Nick, 2026-12-01). Commit and push
+  to `dev` freely; merge `dev` into `main` and push it only when Nick says to publish.
+  Pushing `main` publishes. GitHub's login is Nick's: a classic token with `repo` scope, in his keychain
   (a fine-grained token got 403). See `docs/for-nick/publishing.md`.
 - **Docs are split by audience:** `docs/for-nick/` holds plain-language guides,
   `docs/for-claude/` holds technical docs.
