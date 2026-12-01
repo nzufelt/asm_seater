@@ -65,6 +65,9 @@ learned. The first half is addressed to Claude; "How to use this file" at the en
   mid-year. It is one advisory with one label.
 - **macOS blocks Claude Code from `~/Downloads`.** Have Nick move files into the repo (for
   example `test/fixtures/`) instead.
+- **The app is live** at https://nzufelt.github.io/asm_seater/ (GitHub Pages, from `main`).
+  Pushing publishes. GitHub's login is Nick's: a classic token with `repo` scope, in his keychain
+  (a fine-grained token got 403). See `docs/for-nick/publishing.md`.
 - **Docs are split by audience:** `docs/for-nick/` holds plain-language guides,
   `docs/for-claude/` holds technical docs.
 
