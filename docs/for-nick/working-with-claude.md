@@ -38,6 +38,14 @@ learned. The first half is addressed to Claude; "How to use this file" at the en
 - Don't copy any real-data text (even name-free step sentences) into committed files. Invent
   examples instead.
 - Before committing a new fixture, read every distinct string in it and run the privacy guard.
+- **Before any push that touches help text or docs, run the real-name check**
+  (`scripts/prepare-name-check.sh`, then "Check for real names" in `tools/anonymize.html`). It
+  found a real name in inherited help text before the first push. Nick shares only the check's
+  "safe to share" summary.
+- **If a real name is found, don't ask for it.** Locate the line by position (file, line number),
+  have Nick edit the words himself, and move or compare lines through files and scripts that never
+  print them. Nick offered to just tell Claude the names; transcripts are saved on disk, so this way
+  is better. See `docs/for-nick/privacy.md` for the one time it happened.
 
 ## Things learned about the project
 
