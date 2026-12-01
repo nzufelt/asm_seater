@@ -9,7 +9,6 @@ import {applyTheme, closeHelp, currentTheme, initModal, renderReqList, showChang
 import {advById, plural} from "./util.js";
 import {clearCompare, compareDoc, setCompare, showCompare, showVersions} from "./versions.js";
 
-"use strict";
 applyTheme(currentTheme());
 initPainting();
 initWire();
