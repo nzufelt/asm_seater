@@ -294,8 +294,37 @@ async function alphaChecks(legacyHtml, newHtml) {
 }
 
 // The poster as agreed with Nick (backlog item 1, round 1).
+// Four versions in one output (Nick, 2026-12-01), on version 1's layout. Checked here; the rest of
+// posterChecks then looks at version 1 alone.
+function versionChecks(N, doc) {
+  const pages = [...doc.querySelectorAll(".page")], byVer = v => pages.filter(p => p.dataset.version == v);
+  check("poster: four versions of three pages each, each page captioned \u201cVersion n of 4\u201d",
+    pages.length === 12 && [1, 2, 3, 4].every(v => byVer(v).length === 3 &&
+      byVer(v).every(p => p.querySelector(".ver")?.textContent.startsWith(`Version ${v} of 4:`))),
+    pages.map(p => p.dataset.version).join(""));
+  const bars = v => byVer(v).flatMap(p => [...p.querySelectorAll(".run")]);
+  const S = N.get("S"), runsOf = N.get("runsOf"), advById = N.get("advById"), inPlan = N.get("areaInPlan");
+  const names = new Set();
+  for (const [id, a] of Object.entries(S.areas)) if (inPlan(id)) for (const r of a.rows)
+    for (const run of runsOf(id, r)) names.add(advById(run.id).display.replace(/^[A-Z][a-z]?\.\s*/, "") + " " + run.n);
+  const geo = v => JSON.stringify(bars(v).map(e => e.style.left + "/" + e.style.width));
+  check("poster: all four versions lay out identically", [2, 3, 4].every(v => geo(v) === geo(1)));
+  const ab1 = bars(1).filter(e => e.classList.contains("abbr")), ab2 = bars(2).filter(e => e.classList.contains("abbr"));
+  check("poster version 2: the other bars of a joined group show just the count",
+    ab2.length === ab1.length && ab2.length > 0 && ab2.every(e => /^\d+$/.test(e.textContent)), ab2.slice(0, 3).map(e => e.textContent).join(", "));
+  check("poster versions 3 and 4: every bar shows a full name and count",
+    [3, 4].every(v => bars(v).every(e => names.has(e.textContent))),
+    bars(3).filter(e => !names.has(e.textContent)).slice(0, 3).map(e => e.textContent).join(", "));
+  const br = v => byVer(v).reduce((t, p) => t + p.querySelectorAll(".bridge").length, 0);
+  check("poster: versions 1\u20133 have the same bridges; version 4 has none", br(1) > 0 && br(2) === br(1) && br(3) === br(1) && br(4) === 0,
+    [1, 2, 3, 4].map(br).join(" / "));
+}
+
 async function posterChecks(N, html) {
   const doc = new DOMParser().parseFromString(html, "text/html");
+  versionChecks(N, doc);
+  doc.querySelectorAll('.page:not([data-version="1"])').forEach(p => p.remove());
+  html = "<!doctype html>" + doc.documentElement.outerHTML;
   const key = doc.querySelector(".legend").textContent;
   check("poster key: grade labels only, no colour names",
     /12th \/ PG/.test(key) && !/PA Blue|Orange Accent|Green Accent|Abbot Blue/.test(key), key);
@@ -304,7 +333,7 @@ async function posterChecks(N, html) {
   check("poster: no title or subtitle", !doc.querySelector("h1, .sub"));
   const firstPage = doc.querySelector(".page");
   check("poster: the key is at the bottom left of the chapel page",
-    firstPage && firstPage.lastElementChild.classList.contains("legend"));
+    firstPage && firstPage.lastElementChild.classList.contains("foot") && firstPage.lastElementChild.firstElementChild.classList.contains("legend"));
 
   // Pages: one room each, main floor, balcony, then the plan's own room (Nick, 2026-12-01).
   const pages = [...doc.querySelectorAll(".page")].map(p => [...p.querySelectorAll("section h3")].map(h => h.textContent));

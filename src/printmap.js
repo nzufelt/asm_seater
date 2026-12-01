@@ -66,8 +66,17 @@ export function printMap(){
     legend+=`<span class="lg"><i style="background:${BRAND[k]}"></i>${esc(GRADE_LABEL[k])}</span>`;});
   if(diffOn)legend+=`<span class="lg"><i class="chg"></i>changed since ${esc(compareDoc.name)}</span>`;
 
-  const sectionOf={};
-  live.forEach(v=>{
+  // Four versions in one output, so Nick's colleague can compare them from a single PDF (Nick,
+  // 2026-12-01). All four use version 1's layout and seat widths, so they line up page for page and
+  // the label size is the agreed one; text that does not fit its bar shrinks to fit.
+  const VERSIONS=[
+    {n:1,bridges:true, rest:"initial",note:"joined rows; name on the biggest bar, initial elsewhere"},
+    {n:2,bridges:true, rest:"count",  note:"joined rows; name on the biggest bar, count elsewhere"},
+    {n:3,bridges:true, rest:"name",   note:"joined rows; name on every bar"},
+    {n:4,bridges:false,rest:"name",   note:"no joins; name on every bar"}];
+  const textFor=(x,ver)=>x.full||ver.rest==="initial"?x.txt:
+    ver.rest==="count"?String(x.run.n):nameOf(x.run.id)+" "+x.run.n;
+  const sectionFor=(v,ver)=>{
     let body='';
     body+=`<section><h3>${esc(v.name)}</h3><div class="stageBar">STAGE / FRONT</div>`;
     const areas=Object.entries(S.areas).filter(([id,a])=>a.group===v.id)
@@ -99,8 +108,8 @@ export function printMap(){
         a.rows.forEach((r,ri)=>{
           const lead=leadOf(a,r);
           const colOff=(colW-seatsW)/2/(SW+GAP);   // in seats; .seats is centred in .seatcol by CSS
-          const ps=analyse(id,a)[ri].map(x=>{const w=x.run.n*(SW+GAP)-GAP, tw=textWidth(x.txt);
-            return {...x,w,size:tw+6<=w?0:Math.max(4,BASE_FONT*(w-6)/tw)};});
+          const ps=analyse(id,a)[ri].map(x=>{const txt=textFor(x,ver), w=x.run.n*(SW+GAP)-GAP, tw=textWidth(txt);
+            return {...x,txt,w,size:tw+6<=w?0:Math.max(4,BASE_FONT*(w-6)/tw)};});
           body+=`<div class="rw${r.gapAfter?" gapAfter":""}"><span class="rl">${esc(r.label)}</span>`;
           body+=`<span class="seatcol" style="width:${colW}px">`+
                 `<span class="seats" style="width:${widest*(SW+GAP)}px">`;
@@ -121,7 +130,7 @@ export function printMap(){
                   `background:${c.bg};color:${c.fg}${x.size?";font-size:"+x.size.toFixed(1)+"px":""}">${esc(x.txt)}</span>`;
             // The bridge: the advisory's colour across the gap to the row above, over the seats the
             // two bars share. It sits under the bars, so their borders still mark the row change.
-            if(x.up){const j=x.up;
+            if(x.up&&ver.bridges){const j=x.up;
               body+=`<span class="bridge" style="left:${(colOff+j.lo)*(SW+GAP)}px;width:${(j.hi-j.lo)*(SW+GAP)-GAP}px;`+
                     `top:${-j.gap-1}px;height:${j.gap+2}px;background:${c.bg}"></span>`;}
           });
@@ -132,12 +141,16 @@ export function printMap(){
       body+='</div>';
     });
     body+='</section>';
-    sectionOf[v.id]=body;
-  });
+    return body;
+  };
   // One room per page (Nick, 2026-12-01): the chapel main floor, the balcony, then the plan's own
-  // room (Kemper or John Barry Hall). Page 1 sets the scale; see fitPages below.
-  const pageVenues=[...live.filter(v=>venuePlan(v)==="shared"),...live.filter(v=>venuePlan(v)!=="shared")]
-    .map(v=>[v]);
+  // room (Kemper or John Barry Hall), once per version. Each version's main floor page ("lead") sets
+  // that version's scale; see fitPages below.
+  const rooms=[...live.filter(v=>venuePlan(v)==="shared"),...live.filter(v=>venuePlan(v)!=="shared")];
+  const pagesHtml=VERSIONS.map(ver=>rooms.map((v,i)=>
+    `<div class="page" data-version="${ver.n}"${i===0?' data-lead="1"':''}>${sectionFor(v,ver)}`+
+    `<div class="foot">${i===0?`<div class="legend">${legend}</div>`:''}`+
+    `<div class="ver">Version ${ver.n} of ${VERSIONS.length}: ${esc(ver.note)}</div></div></div>`).join('')).join('');
 
   const css=`@page{size:letter landscape;margin:.35in}
   body{font:11px/1.25 Arial,Helvetica,sans-serif;color:#111;margin:0;padding:14px 16px;background:#fff;
@@ -170,7 +183,9 @@ export function printMap(){
   .bridge{position:absolute;z-index:1}   /* under the bars: their borders still mark the row change */
 
   .run.chg{border:1.6px solid #b8002e;box-shadow:0 0 0 1px #fff}
-  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:#444;margin:12px 0 0}
+  .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin:12px 0 0}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:#444}
+  .ver{font-size:9.5px;color:#666;margin-left:auto}
   .lg i{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-2px;margin-right:4px}
   .lg i.dot{background-image:radial-gradient(rgba(10,20,40,.4) 1px,transparent 1.2px);background-size:5px 5px}
   .lg i.chg{background:#fff;border:1.6px solid #b8002e}
@@ -189,12 +204,10 @@ export function printMap(){
   <select onchange="fitPages(this.value)">
     <option value="letter">Letter</option><option value="tabloid">Tabloid 11\u00d717</option>
     <option value="poster" selected>Poster 24\u00d736</option></select></p>
-  <div id="sheet">${pageVenues.map((vs,i)=>'<div class="page">'+vs.map(v=>sectionOf[v.id]).join('')+
-    (i===0?`<div class="legend">${legend}</div>`:'')+'</div>').join('')}
-  </div>
+  <div id="sheet">${pagesHtml}</div>
   <script>
   // Landscape sheet sizes in inches, and the page margin.
-  // Page 1 (the chapel) is zoomed to the largest size that fits the sheet; if the width is what
+  // Each version's main floor page (data-lead) is zoomed to the largest size that fits the sheet; if the width is what
   // limits it, its rows are then made taller until it fills the height too (text size unchanged).
   // Later pages (the balcony, then Kemper or John Barry Hall) keep page 1's row height and sit part
   // of the way (PLAN_ROOM) from page 1's zoom towards filling their own sheet, centred both ways.
@@ -209,7 +222,7 @@ export function printMap(){
     document.querySelectorAll(".page").forEach(function(p,i){
       p.style.zoom=1; p.style.marginLeft="0"; p.style.paddingTop="0"; p.style.setProperty("--rh",BASE+"px");
       var z;
-      if(!first){
+      if(p.getAttribute("data-lead")){
         z=Math.min(W/p.offsetWidth,H/p.offsetHeight);
         var lo=BASE,hi=BASE*5;
         for(var k=0;k<24;k++){var m=(lo+hi)/2;p.style.setProperty("--rh",m+"px");
