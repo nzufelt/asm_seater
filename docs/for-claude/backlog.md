@@ -1,21 +1,11 @@
 # Backlog
 
-Requirements settled in conversation. Ordered: correctness first, then the rest.
+Requirements settled in conversation. Ordered by what is needed first: Nick sets the order.
 
-## 1. Rotation rewrite (correctness — do first)
+## 1. Printed map / poster: iterate with Nick (urgent, raised 2026-12-01)
 
-See `docs/for-claude/planner.md`. When a rotation runs, freeze every seat not currently held by a
-10th-grade advisory. Rejected writes, not weighted costs. If it cannot balance inside that
-footprint, report and stop.
-
-No layout tagging is needed. An earlier design using named regions was rejected — it required
-hand-maintained data that would go stale.
-
-## 2. Printed map / poster: iterate with Nick (urgent, raised 2026-12-01)
-
-Needed sooner than everything below. It sits after the rotation rewrite only because that is the
-one correctness bug; if the poster is needed before the next rotation is run, swap 1 and 2. Nick
-decides.
+The only urgent item. Nick's order (2026-12-01): GitHub Pages deploy, then this, then the
+rotation rewrite.
 
 - **What to change is not settled yet.** Start by gathering it from Nick, ideally from a real
   printout or the poster as it is used, then iterate in short rounds.
@@ -24,6 +14,18 @@ decides.
   the printed map, and keep run capacities off it (item 6, Map view).
 - Tests: `test.html` compares the printed map with legacy's exactly. Each deliberate change needs a
   recorded exception there, with the reason (as for item 9).
+
+## 2. Rotation rewrite (correctness)
+
+The one correctness bug, but not urgent: Nick and his colleague rotated the seats for winter
+2027 by hand, so no rotation needs to run until the spring term. Do it before then.
+
+See `docs/for-claude/planner.md`. When a rotation runs, freeze every seat not currently held by a
+10th-grade advisory. Rejected writes, not weighted costs. If it cannot balance inside that
+footprint, report and stop.
+
+No layout tagging is needed. An earlier design using named regions was rejected — it required
+hand-maintained data that would go stale.
 
 ## 3. Hard planner constraints
 

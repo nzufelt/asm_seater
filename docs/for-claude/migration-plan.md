@@ -166,7 +166,7 @@ file, and the working-folder picker) works there and does not in the artifact if
 
 ## 4. Then features
 
-`docs/for-claude/backlog.md`, in order. The rotation rewrite first.
+`docs/for-claude/backlog.md`, in order. The printed map comes first (Nick, 2026-12-01).
 
 ## Working arrangement
 
