@@ -281,6 +281,8 @@ async function alphaChecks(legacyHtml, newHtml) {
   const f = document.createElement("iframe"); f.style.cssText = "position:absolute;left:-10000px;width:1200px;height:800px";
   await new Promise(r => { f.onload = r; f.srcdoc = newHtml; document.body.appendChild(f); });
   const W = (36 - 0.7) * 96, H = (24 - 0.7) * 96;
+  const ln = f.contentDocument.querySelectorAll(".col .ln"), cs = i => f.contentDocument.defaultView.getComputedStyle(ln[i]).color;
+  check("alpha list: consecutive lines alternate between two dark grays", cs(0) !== cs(1) && cs(0) === cs(2), [cs(0), cs(1), cs(2)].join(" / "));
   const fit = [...f.contentDocument.querySelectorAll(".page")].map(p => { const z = parseFloat(p.style.zoom);
     return { w: +(p.offsetWidth * z / W).toFixed(3), h: +(p.offsetHeight * z / H).toFixed(3),
              left: +((parseFloat(p.style.marginLeft) || 0) * z / W).toFixed(3), top: +((parseFloat(p.style.marginTop) || 0) * z / H).toFixed(3) }; });

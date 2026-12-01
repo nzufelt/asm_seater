@@ -48,10 +48,12 @@ export function alphaList(){
   .page{width:max-content;break-after:page;page-break-after:always}
   .page:last-child{break-after:auto;page-break-after:auto}
   h1{font-size:19px;margin:0 0 12px}
-  .cols{display:flex;gap:16px;align-items:flex-start}
+  .cols{display:flex;gap:32px;align-items:flex-start}
   .col{flex:0 0 auto;border:2px solid #1f3864;border-radius:6px;padding:8px 10px}
   .col h3{margin:0 0 6px;font-size:13px;color:#1f3864}
-  .ln{display:flex;justify-content:space-between;gap:8px;padding:0;break-inside:avoid;white-space:nowrap}
+  .ln{display:flex;justify-content:space-between;gap:24px;padding:0;break-inside:avoid;white-space:nowrap}
+  /* Alternate two dark grays line by line, so the eye can follow a name across to its rows. */
+  .ln.plain:nth-child(odd){color:#1a1a1a} .ln.plain:nth-child(even){color:#555}
   .ln .r{text-align:right;font-variant-numeric:tabular-nums}
   .also{color:#666;font-size:9px}
   .foot{margin-top:10px;font-size:9px;color:#666}
