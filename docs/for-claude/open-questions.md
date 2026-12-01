@@ -42,6 +42,26 @@ reported hard to read on screen. The change is one line (`assignColors` would us
 `lightShadesFor`), but `test.html` compares the working map's colours with legacy, so it would need
 a recorded exception.
 
+## Poster: joined groups outlined as one L-shape
+
+Nick wants a poster version where each joined group (an advisory's bars in neighbouring rows plus
+the bridges between them) has **one outline around the whole shape**, so most groups read as
+L-shapes, instead of each bar's border cutting across the bridge.
+
+**Tried once (2026-12-01), reverted.** Commit `e397a2d` added it as "version 5": bars lost their own
+border; each bar drew only its outside edges as separate thin elements (sides, plus top and bottom
+except where a bridge attached) and each bridge drew its two sides. It looked right in the browser,
+but Nick's output **would not open ("the format seems corrupted")**, so it was reverted
+(`0c33065`). The cause was not found. Suspect: ~3,000 extra absolutely positioned elements per
+poster, which may break printing or saving as PDF. Not confirmed.
+
+**Before trying again:** reproduce the failure first (open the file, print to PDF at 24×36, try
+another browser), then fix the cause. A lighter approach worth trying: draw each group's outline
+as one SVG path, or as an `outline` on a wrapper, rather than many edge pieces.
+
+**The trigger to revisit.** Nick asks for it again, or once the colleague has chosen among the
+four current versions.
+
 ## PG as a separate grade
 
 `12th/PG` is currently one value, giving seniors one alpha-list column. If the school ever
