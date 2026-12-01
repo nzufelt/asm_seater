@@ -1,0 +1,68 @@
+# Privacy
+
+## The rule
+
+**The app goes on the internet. The data never does.**
+
+That separation already exists in the design and is the whole answer. The app is a static
+site that contains no names: the only data baked into it is the room layout — rows, seat
+counts, chairs, aisles — which has no person in it. Real seating files live on your computers
+and are opened from disk by the browser. Nothing is uploaded, there is no server, and the page
+makes no network requests once loaded.
+
+So **the repository should be public.** That is not a compromise: the app contains no names,
+and on GitHub's free plan Pages only publishes from a public repository. Public is both safe
+and required here.
+
+## What must never be committed
+
+Anything with advisor surnames in it:
+
+- the document file for an academic year (`ASM_2026-27.json` and successors)
+- any roster CSV
+- the reconstructed-changes file and the bugged-rotation file
+- **the three test scenarios** — they look harmless but reference advisories by id, and the
+  ids are derived from real surnames
+
+`.gitignore` covers these by pattern. Note what gitignore does *not* do: it only stops files
+being added. A file already committed stays in history forever, and making the repo private
+afterwards does not remove it from clones that already exist. If names ever land in a commit,
+the clean fix is to delete the repo and start a new one — simpler and more certain than
+rewriting history.
+
+## What is safe to commit
+
+- `data/ASM_seat_layout.json` — rooms only, verified name-free
+- `legacy/index.html` — verified name-free; its built-in layout is the file above, its help
+  text and CSV template use invented names
+- all of `docs/` — examples use invented names
+
+These were checked by matching every real advisor surname against every file. Re-run that
+check before the first push, and again if anyone edits the help text.
+
+## Needed: synthetic fixtures
+
+Regression tests want realistic data in the repo, and the real scenarios cannot go there.
+Generate a synthetic roster — same shape, same counts, same grade distribution, invented
+names — and rebuild the three scenarios against it. Then the repo has test data that proves
+the planner works without exposing anybody.
+
+## On GitHub Pages and private repositories
+
+Worth knowing even though it does not apply here, because the common assumption is wrong:
+
+- On the free plan, Pages only publishes from a **public** repository.
+- Publishing from a private repository needs a paid plan, and **the site is still public**.
+  Repository visibility and site visibility are separate settings.
+- A genuinely private site requires GitHub Enterprise Cloud with Pages access control.
+
+GitHub's own documentation says Pages sites are publicly available on the internet even when
+the repository is private. So "make the repo private" is not a privacy measure for anything
+that ends up in the published output. Keeping the data out of the repo is.
+
+Sources: https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
+
+## The decision that actually matters
+
+Where the shared data folder lives. That is a school-data question, not a GitHub one — use
+whatever your school already approves for student-adjacent information. The tool is indifferent.

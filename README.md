@@ -1,0 +1,38 @@
+# ASM Seating Builder
+
+A browser-only tool that builds the all-school-meeting seating chart for Phillips Academy
+and prints the pew cards, alpha list and poster map. No server, no API calls, no LLM at
+runtime. It is Claude-built, not Claude-powered.
+
+## For Claude Code
+
+`CLAUDE.md` holds the working instructions loaded every session. The docs below are read on
+demand, not all at once.
+
+## File naming
+
+Anything prefixed `NICK CONSUME` is a one-time instruction sheet for Nick and should be
+deleted once acted on. Everything else belongs in the repo.
+
+## What is in this bundle
+
+- `legacy/index.html` — the working single-file app as of this handoff. Frozen reference.
+- `data/` — the room layout only. Name-free, safe to commit.
+- `NICK CONSUME - private-data/` — the real seating files. **These never go in the repo.**
+- `docs/` — everything needed to work on this without the original chat.
+
+## Read the docs in this order
+
+1. `docs/domain-model.md` — what an advisory, area, row, plan and version actually are.
+2. `docs/file-formats.md` — the JSON and CSV shapes, with a worked example.
+3. `docs/planner.md` — the batch planner: how it works, its cost metric, and the bug that must be fixed.
+4. `docs/decisions.md` — choices already made and why, so they are not relitigated.
+5. `docs/migration-plan.md` — the split into modules and deployment to GitHub Pages. Do this first.
+6. `docs/backlog.md` — the feature list, with requirements already settled.
+7. `docs/open-questions.md` — deferred concerns and their triggers. Do not act on these.
+8. `docs/privacy.md` — **read before the first push.** What may and may not be committed.
+
+## The one-line summary of state
+
+The app works and is in real use. The lower-rotation feature is badly broken (see
+`docs/planner.md`) and is the only correctness bug. Everything else on the backlog is additive.

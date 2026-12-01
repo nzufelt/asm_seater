@@ -1,0 +1,43 @@
+# Open questions and deferred concerns
+
+Things consciously not decided. Revisit when the trigger appears, not before.
+
+## Offline / single-file bundle — deferred, probably never needed
+
+**The concern.** The app is being split into ES modules. ES modules do not load from a
+`file://` URL — the browser blocks them for cross-origin reasons — so a multi-file build
+cannot be opened by double-clicking `index.html`. It only works served over http(s).
+
+**Current decision: do nothing.** The colleague works from a GitHub Pages URL plus a shared
+folder of data files. Nobody needs an offline copy.
+
+**The trigger to revisit.** Any of:
+
+- Someone needs to use the tool with no network, or where the Pages URL is blocked.
+- The repo needs to be handed to someone who cannot or will not run a local server.
+- A copy must be archived such that it still runs in ten years without GitHub.
+
+**The fix if it happens.** Add a build step that inlines every module and the CSS into one
+HTML file, emitted alongside the normal build. Roughly an hour of work with esbuild or a short
+Node script. It is much easier to add at that point than it is to keep a parallel single-file
+version maintained in the meantime — so do not pre-build it.
+
+**Worth noting.** `legacy/index.html` in this bundle is a genuine single-file copy of the
+working app. It is frozen at handoff and will drift, but it is a real fallback for the archive
+case, and it is the oracle for verifying the split.
+
+## Rotation leftovers
+
+Whether to unlock empty seats adjacent to the lower footprint during a rotation. See
+`docs/planner.md`. Decide after seeing how often the strict version leaves a mess.
+
+## PG as a separate grade
+
+`12th/PG` is currently one value, giving seniors one alpha-list column. If the school ever
+wants PG students listed separately, set those advisories' grade to `PG` and a column appears
+on its own. No code change needed — but every senior advisory's grade would need editing.
+
+## CMYK output
+
+Dropped. Browsers emit RGB PDFs and cannot specify CMYK or Pantone. If true press separations
+are ever needed, that is a designer rebuilding the map from the PDF, not a feature here.
