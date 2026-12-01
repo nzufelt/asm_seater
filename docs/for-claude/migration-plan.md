@@ -120,7 +120,7 @@ Done as above, with these differences, all deliberate:
 - **Ownership:** `compareDoc` lives in `versions.js` (only that code writes it, so no setter);
   `reqs` lives in `state.js` (written by the make-changes window and the batch-file button).
   Setters: `sel`, `mode`, `showLabels`, `SZ`, `curVenue`, `armed`, `fileHandle`, `dirHandle`,
-  `dirName`, `activePlan`, `reqs`. 24 write sites became setter calls; nothing else was edited.
+  `dirName`, `activePlan`, `reqs`. 28 writes, in 24 places, became setter calls; nothing else was edited.
 - **Load-time listeners** stay in legacy order: blocks owned by one module are wrapped in
   `initPainting()` (seatmap), `initWire()` (sidebar), `initModal()` (ui), called from `main.js`
   where legacy ran them. `main.js` holds only load-time statements and ends with `boot()`.
