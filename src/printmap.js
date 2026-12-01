@@ -1,16 +1,28 @@
 // The printable poster map.
 import {run} from "./cards.js";
-import {BRAND, COLORS, GRADE_LABEL, gradeKey} from "./colors.js";
+import {BRAND, GRADE_LABEL, gradeKey, posterColors} from "./colors.js";
 import {isChair, planLabel, planVenues, runsOf, seatsInPlan, venuePlan} from "./layout.js";
-import {shortName} from "./seatmap.js";
 import {S} from "./state.js";
 import {advById, esc, key} from "./util.js";
 import {compareDoc, diffFor} from "./versions.js";
 
 
 /* ============================ printable map ============================ */
+// The poster never trims a name: drop a leading initial only (shortName also cuts to 9 letters).
+function posterName(display){return String(display).replace(/^[A-Z][a-z]?\.\s*/,"");}
+// Width of a label in the poster's run font, so "does it fit?" is measured, not guessed.
+let measureCtx=null;
+function textWidth(t){
+  if(!measureCtx){measureCtx=document.createElement("canvas").getContext("2d");
+    measureCtx.font="700 8.5px Arial, Helvetica, sans-serif";}
+  return measureCtx.measureText(t).width;
+}
 export function printMap(){
-  const S_=14, GAP=2;                     // seat size on paper
+  // Seats are wider than tall so more names fit inside their run. 20 wide balanced print size
+  // against names beside the row (on the synthetic fixtures, 16: zoom 1.95 / ~80 outside;
+  // 24: zoom 1.63 / ~38 outside). Nick chose wide seats; tune here.
+  const S_=14, SW=20, GAP=2;               // seat height and width on paper
+  const COLORS=posterColors();             // light shades only, so every label is dark text
   const live=planVenues();
   const diffOn=!!compareDoc;
   const changedIds=new Set();
@@ -32,11 +44,41 @@ export function printMap(){
     const bandOf=a=>a[1].band||"blocks";
     const sig=bn=>areas.filter(a=>bandOf(a)===bn).map(a=>a[1].col||0)
       .sort((x,y)=>x-y).join(",");
-    const widthsFor={};
+    // Labels: a run's full name and count, inside its coloured bar if it fits (measured in the
+    // poster's own font). Otherwise plain text just outside its row, on the side where the run has
+    // no neighbouring advisory; in seat order if two land on the same side.
+    const labelOf=run=>posterName((advById(run.id)||{display:"?"}).display)+" "+run.n;
+    const LAB_GAP=4;                                       // between seats and label, and labels
+    const placed=(id,r)=>{
+      const runs=runsOf(id,r);
+      return runs.map((run,j)=>{
+        const txt=labelOf(run), w=run.n*(SW+GAP)-GAP;
+        if(textWidth(txt)+6<=w)return {run,txt,w,side:""};
+        const freeL=j===0, freeR=j===runs.length-1;
+        const side=freeL&&!freeR?"L":freeR&&!freeL?"R":(run.start+run.n/2<=r.seats/2?"L":"R");
+        return {run,txt,w,side};
+      });
+    };
+    const leadOf=(a,r)=>{const pad=Math.max.apply(null,a.rows.map(x=>x.seats))-r.seats;
+      return a.align==="center"?Math.floor(pad/2):(a.align==="right"?pad:0);};
+    const outW=list=>list.reduce((t,x)=>t+Math.ceil(textWidth(x.txt))+LAB_GAP,0);
+    // How far labels stick out past the block's seat area, on each side (0 if they fit in the
+    // row's own empty space). Seat-area centring inside wider columns is ignored: this errs wide.
+    const gutterOf=(id,a,side)=>{const widest=Math.max.apply(null,a.rows.map(r=>r.seats));
+      return Math.max(0,...a.rows.map(r=>{const out=placed(id,r).filter(x=>x.side===side);
+        if(!out.length)return 0;
+        const lead=leadOf(a,r);
+        return side==="L"?outW(out)-lead*(SW+GAP)
+                        :(lead+r.seats)*(SW+GAP)-GAP+outW(out)-widest*(SW+GAP);}));};
+    // Seat widths and label gutters are shared by blocks in the same column of bands with the
+    // same column set, so columns stay aligned (decisions.md).
+    const widthsFor={}, gutL={}, gutR={};
     [...new Set(areas.map(bandOf))].forEach(bn=>{
-      const s=sig(bn); if(!widthsFor[s])widthsFor[s]={};
+      const s=sig(bn); if(!widthsFor[s]){widthsFor[s]={};gutL[s]={};gutR[s]={};}
       areas.filter(a=>bandOf(a)===bn).forEach(([id,a])=>{const c=a.col||0;
-        widthsFor[s][c]=Math.max(widthsFor[s][c]||0,Math.max.apply(null,a.rows.map(r=>r.seats)));});
+        widthsFor[s][c]=Math.max(widthsFor[s][c]||0,Math.max.apply(null,a.rows.map(r=>r.seats)));
+        gutL[s][c]=Math.max(gutL[s][c]||0,gutterOf(id,a,"L"));
+        gutR[s][c]=Math.max(gutR[s][c]||0,gutterOf(id,a,"R"));});
     });
     const bands=[...new Set(areas.map(a=>a[1].band||"blocks"))];
     const order=["wings","blocks","back","backrow","benches"];
@@ -46,15 +88,18 @@ export function printMap(){
       areas.filter(a=>(a[1].band||"blocks")===bn).forEach(([id,a])=>{
         const widest=Math.max.apply(null,a.rows.map(r=>r.seats));
         const colSeats=(widthsFor[sig(bn)]||{})[a.col||0]||widest;
+        const gl=gutL[sig(bn)][a.col||0], gr=gutR[sig(bn)][a.col||0];
         body+=`<div class="block"><h4>${esc(a.name)}</h4>`;
         a.rows.forEach(r=>{
           const pad=widest-r.seats;
           const lead=a.align==="center"?Math.floor(pad/2):(a.align==="right"?pad:0);
           const colOff=(colSeats-widest)/2;   // .seats is already centred inside .seatcol by CSS
-          body+=`<div class="rw${r.gapAfter?" gapAfter":""}"><span class="rl">${esc(r.label)}</span>`+
-                `<span class="seatcol" style="width:${colSeats*(S_+GAP)}px">`+
-                `<span class="seats" style="width:${widest*(S_+GAP)}px">`;
-          if(lead)body+=`<span class="pad" style="width:${lead*(S_+GAP)-GAP}px"></span>`;
+          const ps=placed(id,r);
+          body+=`<div class="rw${r.gapAfter?" gapAfter":""}"><span class="rl">${esc(r.label)}</span>`;
+          if(gl)body+=`<span class="gut" style="width:${gl}px"></span>`;
+          body+=`<span class="seatcol" style="width:${colSeats*(SW+GAP)}px">`+
+                `<span class="seats" style="width:${widest*(SW+GAP)}px">`;
+          if(lead)body+=`<span class="pad" style="width:${lead*(SW+GAP)-GAP}px"></span>`;
           for(let i=0;i<r.seats;i++){
             const owner=S.assignments[key(id,r.label,i)];
             const c=owner?(COLORS[owner]||{bg:"#ccc"}):null;
@@ -62,21 +107,22 @@ export function printMap(){
               (owner&&(COLORS[owner]||{}).grade==="11"?" d11":"");
             body+=`<span class="${cls}" style="${owner?"background:"+c.bg:""}"></span>`;
           }
-          body+='</span></span><span class="runs">';
-          runsOf(id,r).forEach(run=>{
-            const a2=advById(run.id)||{display:"?"};
-            const c=COLORS[run.id]||{bg:"#ccc",fg:"#111"};
-            const left=(colOff+lead+run.start)*(S_+GAP);
-            const w=run.n*(S_+GAP)-GAP;
-            const full=shortName(a2.display)+" "+run.n;
-            const fits=Math.floor((w-6)/4.5);
-            let txt=full;
-            if(full.length>fits){
-              const keep=fits-String(run.n).length-1;
-              txt=keep>=3?shortName(a2.display).slice(0,keep)+" "+run.n:String(run.n);
-            }
-            body+=`<span class="run${changedIds.has(run.id)?" chg":""}" style="left:${left}px;width:${w}px;`+
-                  `background:${c.bg};color:${c.fg}">${esc(txt)}</span>`;
+          body+='</span></span>';
+          if(gr)body+=`<span class="gut" style="width:${gr}px"></span>`;
+          body+=`<span class="runs" style="left:${27+(gl?gl+5:0)}px">`;
+          // Outside labels, outward from the row's first and last seat, in seat order.
+          let xl=(colOff+lead)*(SW+GAP)-LAB_GAP, xr=(colOff+lead+r.seats)*(SW+GAP)-GAP+LAB_GAP;
+          ps.filter(x=>x.side==="L").reverse().forEach(x=>{
+            body+=`<span class="olab L" style="left:${xl}px">${esc(x.txt)}</span>`;
+            xl-=Math.ceil(textWidth(x.txt))+LAB_GAP;});
+          ps.filter(x=>x.side==="R").forEach(x=>{
+            body+=`<span class="olab" style="left:${xr}px">${esc(x.txt)}</span>`;
+            xr+=Math.ceil(textWidth(x.txt))+LAB_GAP;});
+          ps.forEach(x=>{
+            const c=COLORS[x.run.id]||{bg:"#ccc",fg:"#111"};
+            const left=(colOff+lead+x.run.start)*(SW+GAP);
+            body+=`<span class="run${changedIds.has(x.run.id)?" chg":""}" style="left:${left}px;width:${x.w}px;`+
+                  `background:${c.bg};color:${c.fg}">${x.side?"":esc(x.txt)}</span>`;
           });
           body+='</span></div>';
         });
@@ -112,7 +158,7 @@ export function printMap(){
   .rl{width:22px;text-align:right;font-size:8px;color:#888;flex:0 0 auto}
   .seats{display:flex;gap:${GAP}px;flex:0 0 auto}
   .pad{flex:0 0 auto}
-  .s{width:${S_}px;height:${S_}px;border-radius:2px;background:#e8ebf2;flex:0 0 auto}
+  .s{width:${SW}px;height:${S_}px;border-radius:2px;background:#e8ebf2;flex:0 0 auto}
   .s.ch{border-radius:50%}
   .s.em{background:#fff;border:1px dashed #ccd2e0}
   .s.d11{background-image:radial-gradient(rgba(10,20,40,.34) 1px,transparent 1.2px);background-size:5px 5px}
@@ -121,6 +167,10 @@ export function printMap(){
     padding-left:2px;white-space:nowrap;overflow:hidden;border:1px solid rgba(20,25,40,.5);
     border-radius:3px;box-sizing:border-box}
   .run.chg{border:1.6px solid #b8002e;box-shadow:0 0 0 1px #fff}
+  .gut{flex:0 0 auto}
+  .olab{position:absolute;top:0;height:${S_}px;line-height:${S_}px;font-size:8.5px;font-weight:700;
+    color:#10151f;white-space:nowrap}
+  .olab.L{transform:translateX(-100%)}
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:#444;margin:0 0 6px}
   .lg i{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-2px;margin-right:4px}
   .lg i.dot{background-image:radial-gradient(rgba(10,20,40,.4) 1px,transparent 1.2px);background-size:5px 5px}

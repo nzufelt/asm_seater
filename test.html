@@ -231,6 +231,21 @@ async function posterChecks(N, html) {
     pages.length === 2 && pages[0].every(t => /Chapel/.test(t)) && pages[1].join() === plan, JSON.stringify(pages));
   check("poster: 24×36 is the default size", doc.querySelector('option[value="poster"]').selected);
 
+  // Names: every run shows its full name (initial dropped, never trimmed) and count, either inside
+  // its bar or as a plain label beside its row. No bare counts, no shortened names.
+  const S = N.get("S"), runsOf = N.get("runsOf"), advById = N.get("advById"), inPlan = N.get("areaInPlan");
+  const want = [];
+  for (const [id, a] of Object.entries(S.areas)) if (inPlan(id)) for (const r of a.rows)
+    for (const run of runsOf(id, r)) want.push(advById(run.id).display.replace(/^[A-Z][a-z]?\.\s*/, "") + " " + run.n);
+  const shown = [...doc.querySelectorAll(".run, .olab")].map(e => e.textContent).filter(Boolean);
+  check("poster: every run is labelled with its full name and count, once",
+    JSON.stringify([...want].sort()) === JSON.stringify([...shown].sort()),
+    `${want.length} runs, ${shown.length} labels; missing: ${want.filter(x => !shown.includes(x)).slice(0, 5).join(", ")}`);
+  check("poster: labels beside rows are plain text, not boxes",
+    [...doc.querySelectorAll(".olab")].every(e => !e.getAttribute("style").includes("background")));
+  check("poster: every coloured bar uses dark text",
+    [...doc.querySelectorAll(".run")].every(e => !/color:#ffffff/i.test(e.getAttribute("style"))));
+
   // Render it, and measure: each page must fill the sheet in one direction and fit in both.
   const f = document.createElement("iframe"); f.style.cssText = "position:absolute;left:-10000px;width:1200px;height:800px";
   await new Promise(r => { f.onload = r; f.srcdoc = html; document.body.appendChild(f); });
