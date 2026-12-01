@@ -22,7 +22,10 @@ read from a distance on a wall and on screen or a home printer.
   shows just "1". Every run gets its full short name and count; if it does not fit inside the run,
   it goes beside the row, on the side the run sits at or ends at. Rows hold at most two
   advisories (John Barry Hall excepted, which should rarely overflow once scaled up).
-- Kemper landing alone on page 2 was not marked; leave page breaks as they are.
+- **Printed at 24×36 (landscape).** Make Poster the default size; keep Letter and Tabloid.
+- **Two pages:** page 1 is the chapel (main floor and balcony), page 2 is Kemper or John Barry
+  Hall. Each page scales on its own to fill its sheet.
+- **Outside labels on the left:** the row number stays outermost, then the label, then the seats.
 - Code: `printMap` in `src/printmap.js` writes a whole page (its own CSS and a size selector) into
   a new window. Related bullets already on the backlog: show the initial when surnames clash on
   the printed map, and keep run capacities off it (item 6, Map view).
