@@ -9,7 +9,7 @@ Advisor surnames must not enter this repository or its history. The real files l
 the repo, in a shared folder. `.gitignore` covers them by pattern; `scripts/check-no-names.sh`
 is the actual guard — run it before any commit that touches data or docs.
 
-Safe to commit: `data/asm_seat_layout.json` (rooms only), everything in `docs/`, the app
+Safe to commit: `data/ASM_seat_layout.json` (rooms only), everything in `docs/`, the app
 itself. Examples in docs and help text use invented names — keep it that way.
 
 If real names ever land in a commit, say so immediately rather than trying to rewrite history.

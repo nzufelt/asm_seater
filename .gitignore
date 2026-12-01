@@ -1,0 +1,21 @@
+# Real seating data must never enter this repo. See docs/privacy.md.
+# This only stops files being added; scripts/check-no-names.sh is the real guard.
+# Keep these patterns in step with the guard's filename patterns.
+
+# Year documents, working files, rosters, scenarios, failed runs
+ASM_20*.json
+*_work.json
+*_roster.csv
+*Scenario_*.json
+*BUGGED*
+*Fall_to_Winter_*
+
+# Any CSV is assumed to be a roster until proven otherwise.
+# If a synthetic CSV fixture is added later, un-ignore that one path explicitly.
+*.csv
+
+# Local Claude Code settings (personal, not project)
+.claude/settings.local.json
+
+# macOS
+.DS_Store
