@@ -111,6 +111,31 @@ For each fixture in `test/fixtures/` (v1 and v2):
 Each check prints pass/fail. Autosave writes to `sessionStorage`, which is per tab, so running
 the tests cannot overwrite seating open in another tab.
 
+### As built (2026-12-01) — awaiting Nick's confirmation
+
+Done as above, with these differences, all deliberate:
+
+- **Order:** `state.js` went second, straight after `util.js`, because every later module writes
+  shared state through its setters.
+- **Ownership:** `compareDoc` lives in `versions.js` (only that code writes it, so no setter);
+  `reqs` lives in `state.js` (written by the make-changes window and the batch-file button).
+  Setters: `sel`, `mode`, `showLabels`, `SZ`, `curVenue`, `armed`, `fileHandle`, `dirHandle`,
+  `dirName`, `activePlan`, `reqs`. 24 write sites became setter calls; nothing else was edited.
+- **Load-time listeners** stay in legacy order: blocks owned by one module are wrapped in
+  `initPainting()` (seatmap), `initWire()` (sidebar), `initModal()` (ui), called from `main.js`
+  where legacy ran them. `main.js` holds only load-time statements and ends with `boot()`.
+- **Mechanical, not by hand.** Modules were generated from the shell commit's `main.js` by a
+  script that copies each top-level declaration verbatim, adds `export`, and generates imports.
+  Side effect: 8 imports are unused (a module imports a name it only uses as a local or an object
+  key, e.g. `dirty` in `planner.js`). Harmless; left for a separate tidy-up if wanted.
+- **`help.js`:** `showHelp` reads the exported `HELP` string instead of a DOM element. The only
+  code change in the split besides setters and `export`.
+- **`test.html`** grew an interactions section (19 clicks in both apps, comparing page and shared
+  state after each) so the setter paths are covered. 96 checks.
+- **Caching:** `python3 -m http.server` let the browser reuse stale files during testing. Use
+  `scripts/serve.py` (same, with `Cache-Control: no-store`). Every split commit was re-verified
+  under it.
+
 ## 2b. Read the default layout from `data/ASM_seat_layout.json`
 
 The one deliberate behavior change, after the split is confirmed. Nick wants a single file he
