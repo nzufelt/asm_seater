@@ -1,7 +1,7 @@
 // The printable poster map.
 import {run} from "./cards.js";
 import {BRAND, COLORS, GRADE_LABEL, gradeKey} from "./colors.js";
-import {isChair, planLabel, planVenues, runsOf, seatsInPlan} from "./layout.js";
+import {isChair, planLabel, planVenues, runsOf, seatsInPlan, venuePlan} from "./layout.js";
 import {shortName} from "./seatmap.js";
 import {S} from "./state.js";
 import {advById, esc, key} from "./util.js";
@@ -23,8 +23,9 @@ export function printMap(){
     legend+=`<span class="lg"><i style="background:${BRAND[k]}"></i>${esc(GRADE_LABEL[k])}</span>`;});
   if(diffOn)legend+=`<span class="lg"><i class="chg"></i>changed since ${esc(compareDoc.name)}</span>`;
 
-  let body='';
+  const sectionOf={};
   live.forEach(v=>{
+    let body='';
     body+=`<section><h3>${esc(v.name)}</h3><div class="stageBar">STAGE / FRONT</div>`;
     const areas=Object.entries(S.areas).filter(([id,a])=>a.group===v.id)
       .sort((a,b)=>(a[1].col||0)-(b[1].col||0));
@@ -84,7 +85,12 @@ export function printMap(){
       body+='</div>';
     });
     body+='</section>';
+    sectionOf[v.id]=body;
   });
+  // Page 1: the rooms every plan shares (the chapel). Page 2: the plan's own room (Kemper or
+  // John Barry Hall). Each page is scaled on its own to fill the sheet; see fitPages below.
+  const pageVenues=[live.filter(v=>venuePlan(v)==="shared"),live.filter(v=>venuePlan(v)!=="shared")]
+    .filter(p=>p.length);
 
   const css=`@page{size:letter landscape;margin:.35in}
   body{font:11px/1.25 Arial,Helvetica,sans-serif;color:#111;margin:0;padding:14px 16px;background:#fff;
@@ -121,28 +127,36 @@ export function printMap(){
   .lg i.chg{background:#fff;border:1.6px solid #b8002e}
   .noprint button,.noprint select{font:inherit;font-size:13px;padding:6px 12px;margin-right:8px;
     border-radius:7px;border:1px solid #c3c8d4;background:#fff;cursor:pointer}
-  #sheet{zoom:1;transform-origin:top left}
+  .page{width:max-content;break-after:page;page-break-after:always}
+  .page:last-child{break-after:auto;page-break-after:auto}
   @media print{.noprint{display:none} body{padding:0}}`;
 
   const html=`<!doctype html><html><head><meta charset="utf-8">
   <title>${esc(S.title)} \u2014 Seating Map</title><style id="pcss">${css}</style></head><body>
   <p class="noprint"><button onclick="window.print()">Print / Save as PDF</button>
   <button onclick="window.close()">Close window</button>
-  <select onchange="setSize(this.value)">
+  <select onchange="fitPages(this.value)">
     <option value="letter">Letter</option><option value="tabloid">Tabloid 11\u00d717</option>
-    <option value="poster">Poster 24\u00d736</option></select></p>
-  <div id="sheet"><h1>${esc(S.title)}</h1>
+    <option value="poster" selected>Poster 24\u00d736</option></select></p>
+  <div id="sheet">${pageVenues.map((vs,i)=>'<div class="page">'+(i===0?`<h1>${esc(S.title)}</h1>
   <p class="sub">Advisory seating map \u00b7 ${esc(planLabel())}${
     diffOn?" \u00b7 changes since "+esc(compareDoc.name)+" outlined in red":""}</p>
-  <div class="legend">${legend}</div>
-  ${body}
+  <div class="legend">${legend}</div>`:'')+vs.map(v=>sectionOf[v.id]).join('')+'</div>').join('')}
   </div>
-  <script>function setSize(v){
-  var m={letter:"letter landscape",tabloid:"11in 17in landscape",poster:"24in 36in landscape"};
-  var z={letter:1,tabloid:1.45,poster:2.4};
-  var s=document.getElementById("pcss");
-  s.textContent=s.textContent.replace(/@page\\{size:[^;]+;/,"@page{size:"+m[v]+";");
-  document.getElementById("sheet").style.zoom=z[v];}<\/script>
+  <script>
+  // Landscape sheet sizes in inches, and the page margin. Each page is zoomed to the largest size
+  // that fits both the width and the height of the sheet inside the margins.
+  var SHEET={letter:[11,8.5],tabloid:[17,11],poster:[36,24]}, MARGIN=.35;
+  function fitPages(v){
+    var wh=SHEET[v], s=document.getElementById("pcss");
+    s.textContent=s.textContent.replace(/@page\\{size:[^;]+;/,"@page{size:"+wh[0]+"in "+wh[1]+"in;");
+    var W=(wh[0]-2*MARGIN)*96, H=(wh[1]-2*MARGIN)*96;
+    document.querySelectorAll(".page").forEach(function(p){
+      p.style.zoom=1;
+      p.style.zoom=Math.min(W/p.offsetWidth,H/p.offsetHeight)*0.98;
+    });
+  }
+  fitPages("poster");<\/script>
   </body></html>`;
   const w=window.open("","_blank");
   if(!w){alert("Your browser blocked the new window. Allow pop-ups for this page and try again.");return;}

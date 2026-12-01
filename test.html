@@ -191,7 +191,7 @@ async function run() {
     same("alpha list", ...both(L, N, a => popupsFrom(a, () => a.get("alphaList")())));
     // Exception: the printed map changes on purpose (poster round 1, backlog item 1), so it is no
     // longer compared with legacy. It is checked against what Nick agreed instead.
-    posterChecks(N, popupsFrom(N, () => N.get("printMap")()));
+    await posterChecks(N, popupsFrom(N, () => N.get("printMap")()));
     const [cl, cn] = await Promise.all([L, N].map(a => blobsFrom(a, () => a.get("exportRosterCsv")())));
     same("roster CSV export", cl.join(), cn.join());
 
@@ -216,13 +216,32 @@ async function run() {
 }
 
 // The poster as agreed with Nick (backlog item 1, round 1).
-function posterChecks(N, html) {
+async function posterChecks(N, html) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const key = doc.querySelector(".legend").textContent;
   check("poster key: grade labels only, no colour names",
     /12th \/ PG/.test(key) && !/PA Blue|Orange Accent|Green Accent|Abbot Blue/.test(key), key);
   check("poster key: no “empty seat” or “loose chair”", !/empty seat|loose chair/.test(key), key);
   check("poster: no footer sentence", !/Squares are fixed seats/.test(html));
+
+  // Pages: the chapel on page 1, the plan's own room on page 2.
+  const pages = [...doc.querySelectorAll(".page")].map(p => [...p.querySelectorAll("section h3")].map(h => h.textContent));
+  const plan = N.get("planLabel")();
+  check("poster: page 1 is the chapel, page 2 is " + plan,
+    pages.length === 2 && pages[0].every(t => /Chapel/.test(t)) && pages[1].join() === plan, JSON.stringify(pages));
+  check("poster: 24×36 is the default size", doc.querySelector('option[value="poster"]').selected);
+
+  // Render it, and measure: each page must fill the sheet in one direction and fit in both.
+  const f = document.createElement("iframe"); f.style.cssText = "position:absolute;left:-10000px;width:1200px;height:800px";
+  await new Promise(r => { f.onload = r; f.srcdoc = html; document.body.appendChild(f); });
+  const W = (36 - 0.7) * 96, H = (24 - 0.7) * 96;
+  const fits = [...f.contentDocument.querySelectorAll(".page")].map(p => {
+    const z = parseFloat(p.style.zoom), w = p.offsetWidth * z, h = p.offsetHeight * z;
+    return { fill: Math.max(w / W, h / H), over: w > W + 1 || h > H + 1 };
+  });
+  f.remove();
+  check("poster: each page fills its 24×36 sheet (within 3%) without overflowing",
+    fits.length === 2 && fits.every(x => !x.over && x.fill > 0.97), JSON.stringify(fits));
 }
 
 // Clicks a person would make, done identically in both apps, comparing the page and the shared
