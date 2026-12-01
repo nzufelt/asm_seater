@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASM Seating Builder</title>
+
+<!--
+  ===========================================================================
+  FOR NICK — THE TWO THINGS YOU'LL EVER NEED TO EDIT IN THIS FILE
+  ===========================================================================
+
+  (1) THE DEFAULT SEAT LAYOUT
+      Search for:   BEGIN DEFAULT SEAT LAYOUT
+      Everything between that marker and END DEFAULT SEAT LAYOUT is one JSON
+      object: the rooms, the rows, how many seats in each row, which seats are
+      chairs, which rows hang their card on a seat, and the aisle colours.
+      It contains NO advisor names, so it is safe to host publicly.
+
+      To make someone's edited layout the new default: have them click
+      "Save seat layout", open the downloaded .json in a text editor, copy the
+      WHOLE thing, and paste it between the two markers, replacing what's there.
+      Keep the two surrounding script tags. Nothing else in this file needs to change.
+
+  (2) THE HELP TEXT
+      Search for:   BEGIN HELP TEXT
+      That block holds every word shown in the Help panel and in the little (?)
+      popups. It's plain HTML — headings, paragraphs, lists. Edit freely.
+      The text that ships is a working draft; replace it with your own.
+
+  A third block, BEGIN DEFAULT ROSTER, holds the advisories and their seat
+  assignments. It ships EMPTY on purpose so the hosted copy carries no student
+  or advisor data. Leave it empty unless you deliberately want a roster baked in.
+  ===========================================================================
+-->
+
+<link rel="stylesheet" href="styles/app.css">
+</head>
+<body>
+<header>
+  <div class="titlebar">
+    <input id="docTitle" type="text" spellcheck="false" title="Name of this seating chart — shown here and on the browser tab only">
+    <span class="fileinfo" id="fileInfo"></span>
+    <span id="compareChip"></span>
+  </div>
+  <div class="toolbar">
+    <button id="bOpen">Open…</button>
+    <button id="bSave" class="primary">Save</button>
+    <button id="bSaveAs">Save As…</button>
+    <span class="sep"></span>
+    <button id="bUndo" class="icon" title="Undo (Ctrl/Cmd+Z)">↶</button>
+    <button id="bRedo" class="icon" title="Redo (Shift+Ctrl/Cmd+Z)">↷</button>
+    <button id="bHistory">History</button>
+  <button id="bVersions">Versions</button>
+  <button id="bChanges" class="primary">Make changes…</button>
+    <span class="sep"></span>
+    <button id="bAlpha">Print Alpha List</button>
+  <button id="bMap">Print Map</button>
+    <button id="bCards">Download Pew Cards (Word)</button>
+    <button id="bCompare">Compare…</button>
+    <button class="q" data-help="output">?</button>
+    <span class="sep"></span>
+    <button id="bSettings" class="gear" title="Settings">⚙︎ Settings</button>
+    <button id="bHelp">Help</button>
+  </div>
+  <input type="file" id="fRoster" accept=".csv,text/csv">
+  <input type="file" id="fJson" accept=".json,application/json">
+  <input type="file" id="fCompare" accept=".json,application/json">
+  <input type="file" id="fBatch" accept=".json,application/json">
+</header>
+
+<div id="wrap">
+  <div id="side">
+    <div id="sideTop">
+      <input type="text" id="search" placeholder="Search advisor…">
+      <div class="row2">
+        <select id="gradeFilter"><option value="">All grades</option></select>
+        <select id="statusFilter">
+          <option value="">All advisories</option>
+          <option value="short">Not yet full</option>
+          <option value="none">Not started</option>
+          <option value="over">Over-assigned</option>
+          <option value="done">Complete</option>
+        </select>
+      </div>
+      <div class="row2" id="selActions" style="display:none">
+        <button id="bEditAdv" class="primary">Edit…</button>
+        <button id="bClearAdv">Clear seats</button>
+        <button id="bDelAdv">Delete</button>
+      </div>
+    </div>
+    <div id="list"></div>
+  </div>
+  <div id="main"></div>
+</div>
+<svg id="wire" aria-hidden="true"><line id="wireLine" x1="0" y1="0" x2="0" y2="0"></line></svg>
+<div id="status"><div id="statusText">Loading…</div><div id="selCard"></div></div>
+
+<div id="modal"><div id="modalBox"></div></div>
+
+<!-- =================== BEGIN DEFAULT SEAT LAYOUT =================== -->
+<script id="venue-default" type="application/json">{"version":3,"kind":"venue","title":"ASM 2026–27","venues":[{"id":"chapel-main","name":"Cochran Chapel — Main Floor","plan":"shared"},{"id":"chapel-balcony","name":"Cochran Chapel — Balcony","plan":"shared"},{"id":"kemper","name":"Kemper Auditorium","plan":"A"},{"id":"jbh","name":"John Barry Hall","plan":"B"}],"areas":{"MF-A":{"name":"Rows 2–31","group":"chapel-main","col":0,"band":"blocks","rows":[{"label":"2","seats":6},{"label":"3","seats":6},{"label":"4","seats":6},{"label":"5","seats":6},{"label":"6","seats":6},{"label":"7","seats":6},{"label":"8","seats":6},{"label":"9","seats":6},{"label":"10","seats":6},{"label":"11","seats":6},{"label":"12","seats":6},{"label":"13","seats":6},{"label":"14","seats":6},{"label":"15","seats":6},{"label":"16","seats":6},{"label":"17","seats":6},{"label":"18","seats":6},{"label":"19","seats":6},{"label":"20","seats":6},{"label":"21","seats":6},{"label":"22","seats":6},{"label":"23","seats":6},{"label":"24","seats":6},{"label":"25","seats":6},{"label":"26","seats":6},{"label":"27","seats":6},{"label":"28","seats":6},{"label":"29","seats":6},{"label":"30","seats":6},{"label":"31","seats":6}],"ends":[{"side":"right","doc":"Left Aisle","order":2}]},"MF-B":{"name":"Rows 33–60","group":"chapel-main","col":1,"band":"blocks","rows":[{"label":"33","seats":7},{"label":"34","seats":9,"printedSeats":7},{"label":"35","seats":10,"printedSeats":7},{"label":"36","seats":10},{"label":"37","seats":10},{"label":"38","seats":10},{"label":"39","seats":7},{"label":"40","seats":8},{"label":"41","seats":10},{"label":"42","seats":10},{"label":"43","seats":10},{"label":"44","seats":11,"printedSeats":10},{"label":"45","seats":7},{"label":"46","seats":8},{"label":"47","seats":10},{"label":"48","seats":10},{"label":"49","seats":10},{"label":"50","seats":10},{"label":"51","seats":7},{"label":"52","seats":8},{"label":"53","seats":10},{"label":"54","seats":10},{"label":"55","seats":10,"printedSeats":7,"chairs":[0,1,2]},{"label":"56","seats":10,"printedSeats":7,"chairs":[0,1,2]},{"label":"57","seats":7},{"label":"58","seats":8},{"label":"59","seats":10},{"label":"60","seats":10}],"ends":[{"side":"left","doc":"Left Aisle","order":4},{"side":"right","doc":"Center Aisle","order":1}],"align":"right"},"MF-C":{"name":"Rows 63–90","group":"chapel-main","col":2,"band":"blocks","rows":[{"label":"63","seats":7},{"label":"64","seats":9,"printedSeats":7},{"label":"65","seats":10,"printedSeats":7},{"label":"66","seats":10},{"label":"67","seats":10},{"label":"68","seats":10},{"label":"69","seats":7},{"label":"70","seats":8},{"label":"71","seats":10},{"label":"72","seats":10},{"label":"73","seats":10},{"label":"74","seats":10},{"label":"75","seats":7},{"label":"76","seats":8},{"label":"77","seats":10},{"label":"78","seats":10},{"label":"79","seats":10},{"label":"80","seats":10},{"label":"81","seats":7},{"label":"82","seats":8},{"label":"83","seats":10},{"label":"84","seats":10},{"label":"85","seats":10,"printedSeats":7,"chairs":[7,8,9]},{"label":"86","seats":9,"printedSeats":7,"chairs":[0,1]},{"label":"87","seats":7},{"label":"88","seats":8},{"label":"89","seats":10},{"label":"90","seats":10}],"ends":[{"side":"left","doc":"Center Aisle","order":3},{"side":"right","doc":"Right Aisle","order":1}]},"MF-D":{"name":"Rows 92–121","group":"chapel-main","col":3,"band":"blocks","rows":[{"label":"92","seats":6},{"label":"93","seats":6},{"label":"94","seats":6},{"label":"95","seats":6},{"label":"96","seats":6},{"label":"97","seats":6},{"label":"98","seats":6},{"label":"99","seats":6},{"label":"100","seats":6},{"label":"101","seats":6},{"label":"102","seats":6},{"label":"103","seats":6},{"label":"104","seats":6},{"label":"105","seats":6},{"label":"106","seats":6},{"label":"107","seats":6},{"label":"108","seats":6},{"label":"109","seats":6},{"label":"110","seats":6},{"label":"111","seats":6},{"label":"112","seats":6},{"label":"113","seats":6},{"label":"114","seats":6},{"label":"115","seats":6},{"label":"116","seats":6},{"label":"117","seats":6},{"label":"118","seats":6},{"label":"119","seats":6},{"label":"120","seats":6},{"label":"121","seats":6}],"ends":[{"side":"left","doc":"Right Aisle","order":3}]},"MF-F1":{"name":"Wing F1","group":"chapel-main","col":0,"band":"wings","rows":[{"label":"F1","seats":10,"seatCard":true,"anchor":0}],"ends":[{"side":"right","doc":"Left Aisle","order":1}]},"MF-F2":{"name":"Wing F2","group":"chapel-main","col":1,"band":"wings","rows":[{"label":"F2","seats":14}],"ends":[{"side":"right","doc":"Center Aisle","order":0}]},"MF-F3":{"name":"Wing F3","group":"chapel-main","col":2,"band":"wings","rows":[{"label":"F3","seats":14}],"ends":[{"side":"left","doc":"Center Aisle","order":2}]},"MF-F4":{"name":"Wing F4","group":"chapel-main","col":3,"band":"wings","rows":[{"label":"F4","seats":12}],"ends":[{"side":"left","doc":"Right Aisle","order":5}]},"MF-B4":{"name":"Bench B4","group":"chapel-main","col":0,"band":"benches","rows":[{"label":"B4","seats":5,"chairs":[3,4],"seatCard":true,"anchor":3}],"ends":[{"side":"right","doc":"Left Aisle","order":3}]},"MF-B3":{"name":"Bench B3","group":"chapel-main","col":1,"band":"benches","rows":[{"label":"B3","seats":10,"chairs":[0,1,2,3,4,5,6],"seatCard":true,"anchor":7}],"ends":[{"side":"left","doc":"Left Aisle","order":5},{"side":"right","doc":"Center Aisle","order":2}]},"MF-B2":{"name":"Bench B2","group":"chapel-main","col":2,"band":"benches","rows":[{"label":"B2","seats":10,"seatCard":true,"anchor":2}],"ends":[{"side":"right","doc":"Right Aisle","order":2},{"side":"left","doc":"Center Aisle","order":4}]},"MF-B1":{"name":"Bench B1","group":"chapel-main","col":3,"band":"benches","rows":[{"label":"B1","seats":4,"seatCard":true,"anchor":0}],"ends":[{"side":"left","doc":"Right Aisle","order":4}]},"BAL-1":{"name":"Rows 200–205","group":"chapel-balcony","col":0,"band":"blocks","rows":[{"label":"200","seats":7},{"label":"201","seats":8},{"label":"202","seats":8},{"label":"203","seats":8},{"label":"204","seats":7},{"label":"205","seats":4}],"ends":[{"side":"right","doc":"Balcony","order":1}]},"BAL-2":{"name":"Rows 206–211","group":"chapel-balcony","col":1,"band":"blocks","rows":[{"label":"206","seats":7},{"label":"207","seats":8},{"label":"208","seats":8},{"label":"209","seats":8},{"label":"210","seats":8},{"label":"211","seats":4}],"ends":[{"side":"right","doc":"Balcony","order":2}]},"BAL-3":{"name":"Rows 212–217","group":"chapel-balcony","col":2,"band":"blocks","rows":[{"label":"212","seats":7},{"label":"213","seats":8},{"label":"214","seats":9,"printedSeats":8},{"label":"215","seats":9,"printedSeats":8},{"label":"216","seats":8},{"label":"217","seats":4}],"ends":[{"side":"left","doc":"Balcony","order":3}]},"BAL-4":{"name":"Rows 218–223","group":"chapel-balcony","col":3,"band":"blocks","rows":[{"label":"218","seats":8,"printedSeats":7},{"label":"219","seats":8},{"label":"220","seats":8},{"label":"221","seats":8},{"label":"222","seats":8,"printedSeats":7},{"label":"223","seats":5,"printedSeats":4}],"ends":[{"side":"left","doc":"Balcony","order":4}]},"K-L":{"name":"Rows 1–6","group":"kemper","col":0,"band":"blocks","rows":[{"label":"1","seats":7},{"label":"2","seats":6},{"label":"3","seats":6},{"label":"4","seats":6},{"label":"5","seats":6},{"label":"6","seats":6}],"ends":[{"side":"right","doc":"Kemper Left","order":1}],"align":"center"},"K-C":{"name":"Rows 7–14","group":"kemper","col":1,"band":"blocks","rows":[{"label":"7","seats":10},{"label":"8","seats":10},{"label":"9","seats":10},{"label":"10","seats":10},{"label":"11","seats":10},{"label":"12","seats":10},{"label":"13","seats":11},{"label":"14","seats":11,"chairs":[]}],"ends":[{"side":"left","doc":"Kemper Left","order":2},{"side":"right","doc":"Kemper Right","order":1}],"align":"center"},"K-R":{"name":"Rows 15–20","group":"kemper","col":2,"band":"blocks","rows":[{"label":"15","seats":6},{"label":"16","seats":5},{"label":"17","seats":5},{"label":"18","seats":5},{"label":"19","seats":5},{"label":"20","seats":4}],"ends":[{"side":"left","doc":"Kemper Right","order":2}],"align":"center"},"K-BL":{"name":"Rows 21–24","group":"kemper","col":0,"band":"back","rows":[{"label":"21","seats":8},{"label":"22","seats":8},{"label":"23","seats":8},{"label":"24","seats":8}],"ends":[{"side":"right","doc":"Kemper Back","order":1}],"align":"center"},"K-BR":{"name":"Rows 26–29","group":"kemper","col":1,"band":"back","rows":[{"label":"26","seats":8},{"label":"27","seats":7},{"label":"28","seats":7},{"label":"29","seats":7}],"ends":[{"side":"left","doc":"Kemper Back","order":2}],"align":"center"},"K-25":{"name":"Row 25","group":"kemper","col":0,"band":"backrow","rows":[{"label":"25","seats":19}],"ends":[{"side":"left","doc":"Kemper Back","order":3}],"align":"center"},"JBH":{"name":"Rows Q–K","group":"jbh","col":0,"band":"blocks","rows":[{"label":"Q","seats":17,"chairs":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]},{"label":"A","seats":20},{"label":"B","seats":20},{"label":"C","seats":20},{"label":"D","seats":20},{"label":"E","seats":20},{"label":"F","seats":20,"gapAfter":true},{"label":"G","seats":20},{"label":"H","seats":20},{"label":"I","seats":20},{"label":"J","seats":20},{"label":"K","seats":16,"chairs":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}],"ends":[{"side":"left","doc":"John Barry Left","order":1},{"side":"right","doc":"John Barry Right","order":1}],"align":"center"}},"docColors":{"Left Aisle":"C0392B","Center Aisle":"1F5FA9","Right Aisle":"1E7D4F","Balcony":"6B3FA0","Kemper Left":"C2610A","Kemper Right":"0F7B8A","Kemper Back":"A8296B","John Barry Left":"7A4FA3","John Barry Right":"8A6D1F"},"docColorNames":{"Left Aisle":"red","Center Aisle":"blue","Right Aisle":"green","Balcony":"purple","Kemper Left":"orange","Kemper Right":"teal","Kemper Back":"magenta","John Barry Left":"violet","John Barry Right":"gold"}}</script>
+<!-- ==================== END DEFAULT SEAT LAYOUT ==================== -->
+
+<!-- =================== BEGIN DEFAULT ROSTER (ships empty) =================== -->
+<script id="roster-default" type="application/json">{"version":2,"kind":"roster","advisories":[],"assignments":{}}</script>
+<!-- ==================== END DEFAULT ROSTER ==================== -->
+
+<!-- =================== BEGIN HELP TEXT =================== -->
+<script id="help-text" type="text/html-fragments">
+<div data-help="main">
+<h2>ASM Seating Builder</h2>
+<p>This tool builds the all-school-meeting seating chart and prints the cards that go on the
+pew ends. Nothing you do here leaves your computer: there is no server, no login, and no
+account. Your work is held in this browser tab and in the files you save yourself.</p>
+
+<h3>The short version</h3>
+<p>Load the advisory spreadsheet from Settings. Click an advisory in the left panel. Drag across seats in the
+room to seat them. Repeat until the left panel shows no one short. Save your work. Print the
+cards.</p>
+
+<h3>1. Load the advisory list</h3>
+<p>Open <b>Settings</b> (the gear in the top bar) and click <b>Load roster (CSV)</b>, then pick the spreadsheet of advisories. Every advisory in it
+appears in the left panel with the number of people it needs. If you want to see the expected
+format first, click <b>Download blank template</b>, in the same place, for a sample file you can open in Excel.</p>
+<p>Loading a roster never erases seats you have already placed.</p>
+
+<h3>2. Seat people</h3>
+<p>Click an advisory on the left to select it, then drag across seats in the room. Right-click
+and drag to clear seats. Clicking a seat that already belongs to somebody selects <i>them</i> instead, which is
+usually the quickest way to pick an advisory — so to hand one of Alvarez’s seats to Okonkwo, click any of
+Okonkwo’s seats to select Okonkwo, then drag across the seat you want. A single click never overwrites anyone.</p>
+<p>The selected advisory appears as a card at the bottom of the window, in its own color, with a bar showing
+how many of its seats are filled, and a faint line pointing to where it sits. Selecting an advisory in another
+room jumps you there; you can turn that off in Settings.</p> The count beside each advisory turns green when it has exactly the
+seats it needs and red when it has too many.</p>
+<p>Use the <b>Not yet full</b> filter to show only the advisories still waiting for seats. Buttons to clear or delete an advisory appear once one is selected.</p>
+<p>The tool will not seat anyone for you. Who sits where is a judgement call, and the people
+who make this chart know things the computer doesn't.</p>
+
+<h3>3. Change an advisory</h3>
+<p>Select an advisory and click <b>Edit</b>. You can rename it, which keeps every seat where it is — the usual
+case when the advisory carries over but the advisor changes. You can change its grade, raise or lower the number
+of seats it needs, and hand all of its seats to a different advisory in one step.</p>
+<p>To move only some seats, select the receiving advisory in the left panel and drag over the seats you want.
+Seats always belong to whoever was painted on them last.</p>
+
+<h3>4. Making a batch of changes between terms</h3>
+<p><b>Make changes</b> is the way to move from one term to the next. Build the whole batch first, then let
+the app work out the seating in one go. A batch is cheaper than the same changes made one at a time, because
+separate moves can share rows and so share reprints.</p>
+<p><b>Load a batch…</b> reads a list of changes from a JSON file, for when the term’s changes arrive
+by email and you’d rather keep them as a file than retype them.</p>
+<p>Three kinds of change can go in a batch. <b>Advisor change</b> renames an advisory — nobody moves, every
+seat stays put, which covers a sabbatical handover. <b>Move students</b> shifts a number of students from one
+advisory to another. <b>Adjust an advisory’s size</b> changes one advisory’s number on its own, for when
+there is no matching change elsewhere — usually a correction to a roster that was out of date, sometimes a
+student leaving or arriving. It asks for a reason, which is kept in the version log. <b>Rotate the lowers</b> swaps the 10th-grade third sitting in the chapel for a third
+sitting in Kemper.</p>
+<p>When you click <b>Work out the seating</b>, the app reports how many pew cards would change — that is
+what it is minimizing, because a reprinted card is a person who has to notice. It then lists every move, with
+a <b>Why?</b> button on each if you want its reasoning.</p>
+<p>It works two ways. Where advisories sit side by side it moves the boundary one seat, which touches a single
+row. Where their sizes already line up it swaps whole blocks instead. It picks whichever costs fewer reprints,
+prefers routes that stay inside one grade, and will use an empty seat rather than disturb anybody.</p>
+<p>Applying the batch saves it as a version, so name it then: a term, and an optional detail like
+"December only, keeps fall".</p>
+
+<h3>5. Rotating the lowers</h3>
+<p>Kemper means watching on a screen, so the 10th grade rotates through the chapel a third at a time across
+the three terms. The app remembers which advisories have had their turn and proposes the third that hasn't,
+sized to fit the seats the outgoing third leaves behind.</p>
+<p>It matches outgoing and incoming advisories by size so most swap cleanly, then settles the handful of
+students left over. Rotation reprints are not counted against the batch, since that churn is unavoidable.</p>
+
+<h3>6. Two seating plans: Kemper and John Barry</h3>
+<p>When Kemper is taken for something else, those advisories go to John Barry Hall instead. The chapel is
+unaffected either way.</p>
+<p>The <b>Seating plan</b> switch beside the room tabs moves between the two. Everything follows it: the
+counts in the left panel, the alpha list, the cards, and the map. A student is never counted twice across
+the two plans.</p>
+<p>A Kemper plan isn't finished until John Barry is seated too, so build both while the term's numbers are
+fresh rather than on the morning you need it.</p>
+
+<h3>7. Fix the room if it's wrong</h3>
+<p>In <b>Settings</b>, under Room setup, choose <b>Edit seats</b>. Each row gains three buttons: remove a seat, add a pew
+seat, add a chair. In this mode, clicking a seat switches it between pew and chair. Chairs
+draw as circles so you can see them at a glance.</p>
+<p>Mark a seat as a chair only when it really is a loose chair rather than part of the pew.
+It is rare. Its only effect is that the printed card will say so, which is what the people
+in that row need to know.</p>
+
+<h3>8. Say where each card hangs</h3>
+<p>Still in <b>Edit seats</b>, the last button on each row says <b>Pew end</b> or <b>Seat card</b>. Most rows have a wooden pew end to clip a card to, so <b>Pew end</b> is right and there is nothing to do.</p>
+<p>Some rows, mostly the benches and the wings, have no pew end. Click <b>Pew end</b> on those rows to switch them to <b>Card</b>, then click the seat the card will actually be rubber-banded to. A <b>Choose seat</b> button appears afterwards if you need to move it. That row then prints a single
+card showing arrows pointing toward each advisory, rather than a card for each aisle.</p>
+
+<h3>9. Undo, redo, and history</h3>
+<p>Every change is a step you can take back. <b>⌘Z</b> (or Ctrl+Z) undoes, <b>Shift+⌘Z</b> redoes,
+and the two arrow buttons do the same. A whole drag across seats counts as one step, not thirty.</p>
+<p><b>History</b> lists every step in plain words — "Seated 6 seats for O'Brien", "Renamed Fan to Christian",
+"Row 56: added a chair" — oldest first, with the current position highlighted. Click any step to jump
+straight back to how things looked at that moment. If you then make a new edit, the steps after that
+point are dropped, exactly as in Word.</p>
+<p>History belongs to this browser tab and starts fresh whenever you reload or open a file. It is a
+working undo, not a record of the term — saved files are the record.</p>
+
+<h3>10. Versions</h3>
+<p>A version is a point in this file you can return to, with a term and a detail line. <b>Make changes</b>
+saves one automatically when you apply a batch; <b>Versions</b> lets you save one by hand at any time.</p>
+<p>Going back to an earlier version never throws away the later ones — you can jump forward again. The
+aim over a year is three versions, one per term, with the occasional in-between one when something shifts
+mid-term.</p>
+<p>Versions live in the file. One file per year.</p>
+
+<h3>11. Naming and saving</h3>
+<p>The big name at the top is the chart's title. Click it to change it. It shows on the browser tab too,
+so two charts open side by side are easy to tell apart. It does not print on the cards or the alpha list.</p>
+<p>Beside it is the file name, with a red dot and "unsaved changes" whenever there is work you haven't
+written to disk yet.</p>
+<p><b>Save As…</b> names a new file. <b>Save</b> (or ⌘S) writes to the file you named. In Chrome and
+Edge, Save writes straight back to the same file on your computer. Other browsers don't allow that, so
+every save downloads a fresh copy instead — the tool says which way it is working when it starts up.</p>
+<p><b>Open…</b> loads a saved chart back in. Opening replaces what's on screen, so save first.</p>
+<p>Work is also held in this browser tab as you go, so a reloaded tab recovers. Two tabs keep separate
+drafts, which is what makes it safe to have Fall open in one and Winter in another. That draft is not a
+backup — the saved file is.</p>
+<p><b>Save seat layout</b>, in Settings, downloads something different: the shape of the rooms, with no
+names in it. You only need that if you have changed seat counts, chairs, or card placement and want those
+changes kept for next year.</p>
+
+<h3>12. Comparing one version with another</h3>
+<p>Click <b>Compare…</b> and choose a version saved in this file. A chip appears at the top showing what
+you are comparing against; the ✕ on it turns comparison off.</p>
+<p>With a comparison on, <b>Print Alpha List</b> marks every line: ▸ changed, + added, − removed.
+Old names and old rows appear struck through next to the new ones, and unchanged lines go grey. It opens
+showing changes only, which makes it a checklist for correcting an existing poster by hand; a button
+switches to the full list.</p>
+<p>An advisory that keeps its place but changes advisor shows as one renamed line rather than a removal
+and an addition, because advisories are matched by identity rather than by name.</p>
+<p><b>Download Pew Cards</b> then asks whether you want all of them or only the ones that differ. Printing
+ten cards instead of two hundred is usually the point.</p>
+
+<h3>13. Printing</h3>
+<p><b>Export current roster (CSV)</b>, in Settings, writes the advisory list back out in the same format the importer reads — a good starting point for the next term.</p>
+<p><b>Print Alpha List</b> opens the printable index of advisories and their rows in a separate window. Use your browser's
+print dialog and choose Save as PDF.</p>
+<p><b>Download Pew Cards (Word)</b> gives you one Word file per aisle, one card per page, landscape.
+Each aisle has its own color so the people hanging them can keep the stacks straight.</p>
+<p><b>Print Map</b> opens the whole room as a poster: chapel pews drawn as solid benches split into advisory
+segments, loose chairs drawn as individual chairs, unassigned seats hatched. Pick Letter, Tabloid or a
+24×36 poster from the dropdown, then print or save as PDF.</p>
+<p>Advisory colors follow the Andover palette by grade — PA Blue for 12th and PG, Abbot Blue for 11th,
+green for 10th, orange for 9th, yellow for an advisory spanning grades. Within a grade each advisory gets its
+own shade, chosen so that no two touching advisories ever share one, and kept inside a lightness band so the
+names stay readable on every color.</p>
+</div>
+
+<div data-help="roster">
+<h2>The advisory spreadsheet</h2>
+<p>Hand this page to whoever produces the advisory list.</p>
+<p>Save the file as <b>CSV UTF-8</b> (in Excel: File, Save As, and pick "CSV UTF-8" rather than plain "CSV" — plain CSV mangles accented letters and apostrophes in names). One advisory per
+row, with a header row at the top. In the tool, Settings has a <b>Download blank template</b> button that gives you a starting file.</p>
+<table>
+<tr><th>Column</th><th>What goes in it</th></tr>
+<tr><td>Advisor</td><td>Last name only, spelled the way it should appear on the printed card.</td></tr>
+<tr><td>Initial</td><td>First initial. Needed when two advisors share a last name; harmless otherwise.</td></tr>
+<tr><td>Grade</td><td>The grade of the advisees. If an advisory spans grades, separate them with a
+semicolon, like <code>11th; 12th</code>. A semicolon is the only thing that splits grades, so a label like <code>12th/PG</code> stays one grade and gets one column.</td></tr>
+<tr><td>Count</td><td>How many seats the advisory needs, <b>including the advisor</b>.</td></tr>
+</table>
+<p>The column order doesn't matter and neither does capitalisation; the tool matches on the
+header names. Extra columns are ignored.</p>
+<p>Two things worth getting right: the count must include the advisor, and the last name must be
+spelled consistently, because that name is what gets printed and what people look for.</p>
+</div>
+
+<div data-help="files">
+<h2>Files</h2>
+<p><b>Save</b> and <b>Save As…</b> — the whole chart: its title, the advisories, and every seat
+assignment. This is the file to keep and to send to someone else. It contains names.</p>
+<p><b>Save seat layout</b> — the rooms themselves: rows, seat counts, which seats are chairs,
+which rows hang their card on a seat. No names. You rarely need this.</p>
+<p><b>Choose a working folder…</b>, in Settings, names the folder you keep these files in. The browser
+will not tell a web page where a file came from, so until you set this the top of the window shows only the
+file name. Once set, it shows <code>folder/name.json</code> and Save As puts new files straight in there.</p>
+<p><b>Open…</b> — accepts either kind, and works out which it is. If a file holds both,
+both are loaded.</p>
+<p>If you open a work file that was built against a different room layout, the tool keeps every
+seat it can still place and tells you how many it couldn't. Nothing is silently discarded.</p>
+<p>Work is also held in this browser tab as you go, so a reloaded tab recovers. Each tab keeps its own
+draft, so Fall and Winter can be open side by side without one overwriting the other. That draft is not
+a backup — the saved file is.</p>
+<p>In Chrome and Edge, Save writes back to the same file on disk. Other browsers don’t permit that and
+download a new copy on every save.</p>
+</div>
+
+<div data-help="output">
+<h2>What gets printed</h2>
+<p><b>Print Alpha List</b> opens a separate window laid out for printing: one column per grade, advisors
+alphabetical, with the rows each one occupies. An advisory that spans grades appears in each
+of its grades' columns. Print it or save it as PDF from the browser.</p>
+<p><b>Download Pew Cards (Word)</b> gives you one Word document per aisle, one card per page, landscape, with
+the aisle's colour running across the top of every card. Open them in Word and print.</p>
+<p>Cards come out in the order you'd walk the aisle, so a printed stack can be hung from front
+to back without sorting.</p>
+<p>A row with no one assigned to it gets no card.</p>
+</div>
+</script>
+<!-- ==================== END HELP TEXT ==================== -->
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
