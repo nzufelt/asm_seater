@@ -60,6 +60,25 @@ hand-maintained data that would go stale.
 
 - Typo: "Rotate the lowers: bring 14 advisorys into the chapel" → pluralize correctly.
 
+## 8. Wording and downloads (raised by Nick, 2026-12-01)
+
+These change output on purpose, so `test.html` must stop expecting legacy's output for the
+affected piece. Record each exception in the test page, with the reason.
+
+- **Default title for a new document.** With no file open, the header and the browser tab show
+  "ASM 2026–27", which reads like a file name and goes stale next year. Nick's suggestion: "Blank
+  year, save first". The default comes from `title` in the layout (`data/ASM_seat_layout.json`
+  after migration step 2b). Note: the title also becomes the **suggested file name** on Save
+  (`suggestedName()`), so that default needs its own sensible value, not
+  `Blank_year,_save_first.json`. Settle both wordings with Nick.
+- **Pew card wording.** Two printed lines read as instructions from the tool, not as a card:
+  "THIS CARD HANGS HERE — FOLLOW THE ARROWS" and "ORDER FROM THIS AISLE ↓" (in `cardXml`,
+  `src/cards.js`). Agree replacement wording with Nick, or whether they go entirely.
+- **Pew cards as one ZIP.** `exportCards` downloads one `.docx` per card colour, 350 ms apart,
+  which scatters files in a messy Downloads folder. Download a single ZIP holding them all.
+  `src/cards.js` already has a ZIP writer (`zip`, used to build each .docx). Keep the "changed
+  cards only" option, naming the ZIP to match.
+
 ## Already built this session, verify it survives the split
 
 - Term and year pickers in the version windows.
