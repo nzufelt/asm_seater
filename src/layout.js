@@ -1,5 +1,5 @@
 // Venues, plans, areas, rows and runs of seats.
-import {run} from "./main.js";
+import {run} from "./cards.js";
 import {activePlan, S} from "./state.js";
 import {key} from "./util.js";
 
