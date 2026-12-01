@@ -46,6 +46,10 @@ learned. The first half is addressed to Claude; "How to use this file" at the en
   seated. See `docs/for-claude/planner.md`.
 - **`test.html` compares the legacy app and the new app side by side** on both fixtures and
   requires identical output. It was shown to catch deliberate breakage.
+- **Serve with caching off when testing.** `python3 -m http.server` let the browser reuse stale
+  files, so a test run once passed against old code. Use `python3 scripts/serve.py` (same server,
+  `Cache-Control: no-store`; port 8000, or pass another). Claude's browser pane runs it on
+  port 8001 via `.claude/launch.json`, so no old cache entries from 8000 apply.
 - **The default seat layout** should come from `data/ASM_seat_layout.json` (migration plan step
   2b). Nick wants one file he can update when his colleague asks for different default rooms.
   Year files keep their own copy of the layout. See `docs/for-nick/changing-default-seats.md`.
