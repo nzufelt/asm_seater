@@ -4,8 +4,23 @@ Requirements settled in conversation. Ordered by what is needed first: Nick sets
 
 ## 1. Printed map / poster: iterate with Nick (urgent, raised 2026-12-01)
 
-The only urgent item. Nick's order (2026-12-01): GitHub Pages deploy, then this, then the
-rotation rewrite.
+**Done 2026-12-01, approved by Nick after five rounds of marked-up printouts.** What the poster
+is now, in `src/printmap.js` (each point is checked by `posterChecks` in `test.html`):
+
+- No title or subtitle. Key at the bottom left of the chapel page: grade labels only.
+- Page 1: chapel main floor and balcony, with a gap between them. Page 2: Kemper or John Barry Hall.
+- 24×36 landscape by default. Page 1 zooms to fit, then its rows grow taller (`--rh`) to fill the
+  height. Page 2 keeps page 1's row height and sits halfway (`PLAN_ROOM = 0.5`) between page 1's
+  zoom and filling its own sheet, centred both ways.
+- Seats 20 wide by 14 tall (`SW`), so more names fit inside their run.
+- Light shades only (`posterColors`), so all text is dark. The working map is unchanged (see
+  `open-questions.md`).
+- Every run shows its full name and count. If it does not fit inside its bar, it is plain dark
+  text just outside its row (row number outermost), on the side where the run has no neighbour.
+- Printing tip for Nick: Chrome's own headers and footers (title, path, date) are switched off in
+  the print dialog under More settings.
+
+Rounds 1–4 as agreed, kept for the record:
 
 **How it is used:** posted outside the chapel so students can find their seats, and emailed to
 advisors so they can plan with their advisories. The alpha list is used the same way. So it must
@@ -29,8 +44,11 @@ read from a distance on a wall and on screen or a home printer.
 - Code: `printMap` in `src/printmap.js` writes a whole page (its own CSS and a size selector) into
   a new window. Related bullets already on the backlog: show the initial when surnames clash on
   the printed map, and keep run capacities off it (item 6, Map view).
-- Tests: `test.html` compares the printed map with legacy's exactly. Each deliberate change needs a
-  recorded exception there, with the reason (as for item 9).
+- Tests: `test.html` no longer compares the printed map with legacy's (recorded exception); it
+  checks the agreed behaviour instead.
+- Later rounds: a gap above the balcony; taller rows fill the chapel page; the plan room at the
+  chapel's scale (too small), then halfway to filling its sheet and centred; no title; key at the
+  bottom left; light shades with dark text; outside labels as plain text next to their row.
 
 ## 2. Rotation rewrite (correctness)
 
