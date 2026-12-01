@@ -58,26 +58,30 @@ export function paintCompareChip(){
   el.innerHTML='<span class="chip2">vs '+esc(compareDoc.name)+' <button title="Stop comparing">\u2715</button></span>';
   el.querySelector("button").onclick=clearCompare;
 }
+// An advisory's rows, short (Nick, 2026-12-01): one room prefix, rows in numeric order, commas
+// between blocks: "Kmp 24, 25", "211, 216-217", "31, B4". Ranges stay within a block, so rows in
+// different blocks are never joined into one range.
 export function rowsFor(id,assignments){
   const byArea={};
   for(const k in assignments){
     if(assignments[k]!==id||!areaInPlan(k.split("|")[0]))continue;
     const p=k.split("|");(byArea[p[0]]=byArea[p[0]]||new Set()).add(p[1]);
   }
-  const parts=[];
-  Object.keys(byArea).sort().forEach(a=>{
+  const rooms={};                          // room prefix -> [{key, text}] in sort order
+  Object.keys(byArea).forEach(a=>{
     const g=(S.areas[a]||{}).group;
     const pre=g==="kemper"?"Kmp ":(g==="jbh"?"Barry ":"");
     const labs=[...byArea[a]];
     const nums=labs.filter(x=>/^\d+$/.test(x)).map(Number).sort((x,y)=>x-y);
     const other=labs.filter(x=>!/^\d+$/.test(x)).sort();
-    const out=[];let i=0;
+    let i=0;
     while(i<nums.length){let j=i;while(j+1<nums.length&&nums[j+1]===nums[j]+1)j++;
-      out.push(i===j?String(nums[i]):nums[i]+"-"+nums[j]);i=j+1;}
-    const all=out.concat(other);
-    if(all.length)parts.push(pre+all.join(" & "));
+      (rooms[pre]=rooms[pre]||[]).push({key:[0,nums[i],""],text:i===j?String(nums[i]):nums[i]+"-"+nums[j]});i=j+1;}
+    other.forEach(x=>(rooms[pre]=rooms[pre]||[]).push({key:[1,0,x],text:x}));
   });
-  return parts.join("  &  ");
+  const cmp=(p,q)=>p.key[0]-q.key[0]||p.key[1]-q.key[1]||p.key[2].localeCompare(q.key[2]);
+  return ["","Kmp ","Barry "].filter(pre=>rooms[pre])
+    .map(pre=>pre+rooms[pre].sort(cmp).map(x=>x.text).join(", ")).join(", ");
 }
 export function diffFor(a){
   // returns {state, oldName, oldRows, rows}

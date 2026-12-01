@@ -51,7 +51,6 @@ export function alphaList(){
   .cols{display:flex;gap:16px;align-items:flex-start}
   .col{flex:0 0 auto;border:2px solid #1f3864;border-radius:6px;padding:8px 10px}
   .col h3{margin:0 0 6px;font-size:13px;color:#1f3864}
-  .list{column-count:var(--k,1);column-gap:18px}
   .ln{display:flex;justify-content:space-between;gap:8px;padding:0;break-inside:avoid;white-space:nowrap}
   .ln .r{text-align:right;font-variant-numeric:tabular-nums}
   .also{color:#666;font-size:9px}
@@ -79,8 +78,7 @@ export function alphaList(){
     document.body.classList.contains('changesonly')?'Show all lines':'Show changes only'">Show changes only</button>`:"")+
   `<span class="note">This opened in a separate window. Closing it returns you to the seating builder —
   nothing here is saved, so print or save as PDF before you close.</span></p>
-  <p class="noprint note">Two layouts for now: page 1 has one column per grade, page 2 has two. To print
-  just one, choose its page under “Pages” in the print dialog.</p>`;
+`;
   const top=`<h1>ASM Seating by Grade and Advisor Last Name</h1>`+
   (compareDoc?`<p class="legend2"><b>Compared with ${esc(compareDoc.name)}.</b>
    ▸ changed (${sum.changed}) · + added (${sum.added}) · − removed (${sum.removed}).
@@ -106,28 +104,22 @@ export function alphaList(){
     cols+="</div></div>";
   });
   const foot=`<div class="foot">Kmp = Kemper Auditorium · rows 200–223 = balcony · F = front wing · B = rear bench</div>`;
-  [1,2].forEach(k=>{html+=`<div class="page" data-k="${k}">${top}<div class="cols">${cols}</div>${foot}</div>`;});
+  html+=`<div class="page">${top}<div class="cols">${cols}</div>${foot}</div>`;
   html+=`
   <script>
-  // Fit each page to one sheet. Every entry stays on one line, so a column is as wide as the widest
-  // entry. Page 1 uses one column per grade, page 2 two (Nick, 2026-12-01: compare both).
-  var SHEET={letter:[11,8.5],tabloid:[17,11],poster:[36,24]}, MARGIN=.35, CGAP=18, PAD=24, size="poster";
-  function visible(el){return el.offsetParent!==null;}
+  // Fit to one sheet, one column per grade (Nick, 2026-12-01: the two-column layout did not work),
+  // centred both ways. Every entry stays on one line, so a column is as wide as its widest entry.
+  var SHEET={letter:[11,8.5],tabloid:[17,11],poster:[36,24]}, MARGIN=.35, size="poster";
   function fitSheet(v){
     size=v;
     var wh=SHEET[v], s=document.getElementById("acss");
     s.textContent=s.textContent.replace(/@page\\{size:[^;]+;/,"@page{size:"+wh[0]+"in "+wh[1]+"in;");
-    var W=(wh[0]-2*MARGIN)*96*0.98, H=(wh[1]-2*MARGIN)*96*0.98;
-    document.querySelectorAll(".page").forEach(function(page){
-      var k=+page.getAttribute("data-k"), E=0;
-      page.style.zoom=1;
-      var cols=[].filter.call(page.querySelectorAll(".col"),visible);
-      cols.forEach(function(c){c.style.setProperty("--k",1);c.style.width="auto";
-        [].forEach.call(c.querySelectorAll(".ln"),function(l){if(!visible(l))return;
-          E=Math.max(E,l.querySelector(".nm").offsetWidth+l.querySelector(".r").offsetWidth+8);});});
-      cols.forEach(function(c){c.style.setProperty("--k",k);c.style.width=(k*E+(k-1)*CGAP+PAD)+"px";});
-      page.style.zoom=Math.min(W/page.offsetWidth,H/page.offsetHeight);
-    });
+    var W=(wh[0]-2*MARGIN)*96*0.98, H=(wh[1]-2*MARGIN)*96*0.98, page=document.querySelector(".page");
+    page.style.zoom=1; page.style.marginLeft="0"; page.style.marginTop="0";
+    var z=Math.min(W/page.offsetWidth,H/page.offsetHeight);
+    page.style.marginLeft=Math.max(0,(W/z-page.offsetWidth)/2)+"px";
+    page.style.marginTop=Math.max(0,(H/z-page.offsetHeight)/2)+"px";
+    page.style.zoom=z;
   }
   function syncCols(){document.querySelectorAll(".col").forEach(function(c){
     var any=Array.prototype.some.call(c.querySelectorAll(".ln"),function(r){return r.offsetParent!==null;});
