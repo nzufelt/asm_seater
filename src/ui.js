@@ -1,4 +1,5 @@
 // Windows and controls: make changes, edit advisory, settings, help, theme, status line.
+import {HELP} from "./help.js";
 import {assignColors, gradeKey} from "./colors.js";
 import {seatsInPlan} from "./layout.js";
 import {cardsChangedBy, nextLowerThird, planBatch, reqText} from "./planner.js";
@@ -357,8 +358,7 @@ export function showSettings(){
 
 /* ============================ help ============================ */
 export function showHelp(which){
-  const frag=document.getElementById("help-text");
-  const tmp=document.createElement("div");tmp.innerHTML=frag.textContent;
+  const tmp=document.createElement("div");tmp.innerHTML=HELP;
   const node=tmp.querySelector('[data-help="'+(which||"main")+'"]');
   const box=document.getElementById("modalBox");
   box.innerHTML='<div class="closeRow"><div></div><button id="mClose">Close</button></div>'+

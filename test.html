@@ -117,9 +117,14 @@ async function newApp() {
   app.name = "new"; return app;
 }
 
+// The page as rendered: scripts and HTML comments are left out, since neither shows on screen
+// and both move during the split (help text and its marker comments went to src/help.js).
 const bodyHTML = app => {
   const b = app.d.body.cloneNode(true);
   b.querySelectorAll("script").forEach(s => s.remove());
+  const walk = app.d.createTreeWalker(b, NodeFilter.SHOW_COMMENT), dead = [];
+  while (walk.nextNode()) dead.push(walk.currentNode);
+  dead.forEach(c => c.remove());
   return b.innerHTML;
 };
 const popupsFrom = (app, fn) => { app.w.__popups.length = 0; fn(); return app.w.__popups.map(p => p.html).join("\n<!--next window-->\n"); };
@@ -133,6 +138,8 @@ async function run() {
   check("legacy app loaded", !!L.get("openFile"));
   check("new app loaded and its modules import", !!guard("new app modules", () => N.get("openFile")));
   same("start-up page is identical (no file open)", bodyHTML(L), bodyHTML(N));
+  const legacyHelp = L.d.getElementById("help-text").textContent;
+  same("help text is identical to legacy's", legacyHelp, guard("new: HELP", () => N.get("HELP")) || "");
 
   for (const fx of FIXTURES) {
     const F = await import(`./test/fixtures/${fx}.js`);
