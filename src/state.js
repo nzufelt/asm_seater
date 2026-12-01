@@ -1,6 +1,7 @@
 // The document (S), shared UI state with setters, undo/redo, autosave, opening and saving files.
 import {assignColors} from "./colors.js";
-import {closeHelp, renderAll, renderMap, renderSelCard, renderSide, sortAdv, status, updateStatus} from "./main.js";
+import {closeHelp, renderAll, renderMap, status, updateStatus} from "./main.js";
+import {renderSelCard, renderSide, sortAdv} from "./sidebar.js";
 import {advById, dl, esc, plural} from "./util.js";
 
 /* ============================ state ============================ */
