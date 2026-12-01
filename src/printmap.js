@@ -42,10 +42,8 @@ export function printMap(){
       list.forEach(x=>rows[ri-1].forEach(y=>{if(y.run.id!==x.run.id)return;
         const lo=Math.max(x.at,y.at), hi=Math.min(x.at+x.run.n,y.at+y.run.n);
         if(hi<=lo)return;
-        if(!x.up||hi-lo>x.up.hi-x.up.lo){x.up={lo,hi,gap:above.gapAfter?12:2};x.upTo=y;}   // bridge to the row above
+        if(!x.up||hi-lo>x.up.hi-x.up.lo)x.up={lo,hi,gap:above.gapAfter?12:2};   // bridge to the row above
         parent.set(find(x),find(y));}));});
-    rows.flat().forEach(x=>{x.down=[];});
-    rows.flat().forEach(x=>{if(x.up)x.upTo.down.push(x.up);});   // bridges hanging off each bar's bottom
     const groups=new Map();
     rows.flat().forEach(x=>{const g=find(x);if(!groups.has(g))groups.set(g,[]);groups.get(g).push(x);});
     groups.forEach(list=>{                 // list is in row order, so a tie keeps the higher row
@@ -75,14 +73,7 @@ export function printMap(){
     {n:1,bridges:true, rest:"initial",note:"joined rows; name on the biggest bar, initial elsewhere"},
     {n:2,bridges:true, rest:"count",  note:"joined rows; name on the biggest bar, count elsewhere"},
     {n:3,bridges:true, rest:"name",   note:"joined rows; name on every bar"},
-    {n:4,bridges:false,rest:"name",   note:"no joins; name on every bar"},
-    {n:5,bridges:true, rest:"initial",note:"joined rows outlined as one shape; name on the biggest bar, initial elsewhere",outline:true}];
-  // Version 5 outlines each joined group as one shape (Nick, 2026-12-01): bars have no border of
-  // their own; each draws only the edge pieces that face outside the group (its sides, and its top
-  // and bottom except where a bridge attaches), and each bridge draws its two sides.
-  const minus=(a,b,cuts)=>{let segs=[[a,b]];
-    cuts.forEach(([c,d])=>{segs=segs.flatMap(([s,e])=>d<=s||c>=e?[[s,e]]:[...(c>s?[[s,c]]:[]),...(d<e?[[d,e]]:[])]);});
-    return segs.filter(([s,e])=>e-s>0.5);};
+    {n:4,bridges:false,rest:"name",   note:"no joins; name on every bar"}];
   const textFor=(x,ver)=>x.full||ver.rest==="initial"?x.txt:
     ver.rest==="count"?String(x.run.n):nameOf(x.run.id)+" "+x.run.n;
   const sectionFor=(v,ver)=>{
@@ -135,21 +126,13 @@ export function printMap(){
           ps.forEach(x=>{
             const c=COLORS[x.run.id]||{bg:"#ccc",fg:"#111"};
             const left=(colOff+lead+x.run.start)*(SW+GAP);
-            body+=`<span class="run${x.full?"":" abbr"}${ver.outline?" flat":""}${changedIds.has(x.run.id)?" chg":""}" style="left:${left}px;width:${x.w}px;`+
+            body+=`<span class="run${x.full?"":" abbr"}${changedIds.has(x.run.id)?" chg":""}" style="left:${left}px;width:${x.w}px;`+
                   `background:${c.bg};color:${c.fg}${x.size?";font-size:"+x.size.toFixed(1)+"px":""}">${esc(x.txt)}</span>`;
             // The bridge: the advisory's colour across the gap to the row above, over the seats the
             // two bars share. It sits under the bars, so their borders still mark the row change.
             if(x.up&&ver.bridges){const j=x.up;
-              body+=`<span class="bridge${ver.outline?" sides":""}" style="left:${(colOff+j.lo)*(SW+GAP)}px;width:${(j.hi-j.lo)*(SW+GAP)-GAP}px;`+
+              body+=`<span class="bridge" style="left:${(colOff+j.lo)*(SW+GAP)}px;width:${(j.hi-j.lo)*(SW+GAP)-GAP}px;`+
                     `top:${-j.gap-1}px;height:${j.gap+2}px;background:${c.bg}"></span>`;}
-            if(ver.outline){                // the bar's outside edges, skipping where bridges attach
-              // the cut stops 1px short at each end, so the edge meets the bridge's side at the corner
-              const px=sp=>[(colOff+sp.lo)*(SW+GAP)+1,(colOff+sp.hi)*(SW+GAP)-GAP-1];
-              const L=left, R=left+x.w;
-              minus(L,R,x.up?[px(x.up)]:[]).forEach(([a,b])=>{body+=`<span class="edge" style="left:${a}px;width:${b-a}px;top:0;height:1px"></span>`;});
-              minus(L,R,x.down.map(px)).forEach(([a,b])=>{body+=`<span class="edge" style="left:${a}px;width:${b-a}px;top:calc(var(--rh) - 1px);height:1px"></span>`;});
-              body+=`<span class="edge" style="left:${L}px;width:1px;top:0;height:var(--rh)"></span>`+
-                    `<span class="edge" style="left:${R-1}px;width:1px;top:0;height:var(--rh)"></span>`;}
           });
           body+='</span></div>';
         });
@@ -198,9 +181,6 @@ export function printMap(){
     border-radius:3px;box-sizing:border-box}
   .run{z-index:2}
   .bridge{position:absolute;z-index:1}   /* under the bars: their borders still mark the row change */
-  .run.flat{border:none;border-radius:0}  /* version 5: the group's outline is drawn by .edge pieces */
-  .bridge.sides{border-left:1px solid rgba(20,25,40,.5);border-right:1px solid rgba(20,25,40,.5)}
-  .edge{position:absolute;z-index:3;background:rgba(20,25,40,.5)}
 
   .run.chg{border:1.6px solid #b8002e;box-shadow:0 0 0 1px #fff}
   .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin:12px 0 0}

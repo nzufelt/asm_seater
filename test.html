@@ -294,13 +294,13 @@ async function alphaChecks(legacyHtml, newHtml) {
 }
 
 // The poster as agreed with Nick (backlog item 1, round 1).
-// Five versions in one output (Nick, 2026-12-01), on version 1's layout. Checked here; the rest of
+// Four versions in one output (Nick, 2026-12-01), on version 1's layout. Checked here; the rest of
 // posterChecks then looks at version 1 alone.
 function versionChecks(N, doc) {
   const pages = [...doc.querySelectorAll(".page")], byVer = v => pages.filter(p => p.dataset.version == v);
-  check("poster: five versions of three pages each, each page captioned \u201cVersion n of 5\u201d",
-    pages.length === 15 && [1, 2, 3, 4, 5].every(v => byVer(v).length === 3 &&
-      byVer(v).every(p => p.querySelector(".ver")?.textContent.startsWith(`Version ${v} of 5:`))),
+  check("poster: four versions of three pages each, each page captioned \u201cVersion n of 4\u201d",
+    pages.length === 12 && [1, 2, 3, 4].every(v => byVer(v).length === 3 &&
+      byVer(v).every(p => p.querySelector(".ver")?.textContent.startsWith(`Version ${v} of 4:`))),
     pages.map(p => p.dataset.version).join(""));
   const bars = v => byVer(v).flatMap(p => [...p.querySelectorAll(".run")]);
   const S = N.get("S"), runsOf = N.get("runsOf"), advById = N.get("advById"), inPlan = N.get("areaInPlan");
@@ -308,7 +308,7 @@ function versionChecks(N, doc) {
   for (const [id, a] of Object.entries(S.areas)) if (inPlan(id)) for (const r of a.rows)
     for (const run of runsOf(id, r)) names.add(advById(run.id).display.replace(/^[A-Z][a-z]?\.\s*/, "") + " " + run.n);
   const geo = v => JSON.stringify(bars(v).map(e => e.style.left + "/" + e.style.width));
-  check("poster: all five versions lay out identically", [2, 3, 4, 5].every(v => geo(v) === geo(1)));
+  check("poster: all four versions lay out identically", [2, 3, 4].every(v => geo(v) === geo(1)));
   const ab1 = bars(1).filter(e => e.classList.contains("abbr")), ab2 = bars(2).filter(e => e.classList.contains("abbr"));
   check("poster version 2: the other bars of a joined group show just the count",
     ab2.length === ab1.length && ab2.length > 0 && ab2.every(e => /^\d+$/.test(e.textContent)), ab2.slice(0, 3).map(e => e.textContent).join(", "));
@@ -316,15 +316,8 @@ function versionChecks(N, doc) {
     [3, 4].every(v => bars(v).every(e => names.has(e.textContent))),
     bars(3).filter(e => !names.has(e.textContent)).slice(0, 3).map(e => e.textContent).join(", "));
   const br = v => byVer(v).reduce((t, p) => t + p.querySelectorAll(".bridge").length, 0);
-  check("poster: versions 1\u20133 and 5 have the same bridges; version 4 has none",
-    br(1) > 0 && br(2) === br(1) && br(3) === br(1) && br(4) === 0 && br(5) === br(1), [1, 2, 3, 4, 5].map(br).join(" / "));
-  // Version 5: each joined group outlined as one shape. Bars have no border of their own; .edge
-  // pieces draw the outside edges, and every bridge draws its two sides.
-  const v5 = byVer(5);
-  check("poster version 5: bars borderless, outlined by edge pieces, bridges with sides; same labels as version 1",
-    bars(5).every(e => e.classList.contains("flat")) && v5.every(p => p.querySelectorAll(".edge").length > 0) &&
-    v5.every(p => [...p.querySelectorAll(".bridge")].every(b => b.classList.contains("sides"))) &&
-    JSON.stringify(bars(5).map(e => e.textContent)) === JSON.stringify(bars(1).map(e => e.textContent)));
+  check("poster: versions 1\u20133 have the same bridges; version 4 has none", br(1) > 0 && br(2) === br(1) && br(3) === br(1) && br(4) === 0,
+    [1, 2, 3, 4].map(br).join(" / "));
 }
 
 async function posterChecks(N, html) {
