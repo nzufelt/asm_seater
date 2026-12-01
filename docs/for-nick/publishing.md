@@ -41,8 +41,16 @@ data.
 
 ## If something goes wrong
 
-- **The site shows an old version.** Wait two minutes and reload. Pages takes a moment to rebuild.
-  Repo → **Actions** shows the "pages build and deployment" run and whether it finished.
+- **The site shows an old version.** Two separate delays add up:
+  1. GitHub takes a minute or two to rebuild after a push. Repo → **Actions** shows the "pages
+     build and deployment" run and whether it finished.
+  2. Then **browsers may keep using files they already have for up to 10 minutes** (GitHub sends
+     `max-age=600`). During that window a browser can even mix old and new files. A normal
+     reload does not always fix it; a hard reload (⌘⇧R) did not reliably fix it in testing.
+     Waiting 10 minutes does.
+
+  So: after a push that your colleague will notice, tell her to use the new version 15 minutes
+  later, and wait the same before checking the live test page yourself.
 - **A push broke something.** Ask Claude to revert the commit and push again. The fix is live as
   soon as Pages rebuilds.
 - **The GitHub login fails with 403.** The token can't write to the repo. A classic token with the
