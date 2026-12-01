@@ -7,6 +7,14 @@ export let alphaWin=null;
 
 /* ============================ alpha list ============================ */
 export function lastName(d){return d.replace(/^[A-Z][a-z]?\.\s*/,"");}
+// Four columns, 9th-12th (Nick, 2026-12-01): PG and 12th/PG count as 12th. Any other grade value
+// keeps its own column, so nobody is silently left off.
+function gradeCol(g){
+  const m=String(g).match(/(\d+)/);
+  if(m&&+m[1]>=9&&+m[1]<=12)return m[1]+"th";
+  return /^p\.?g/i.test(String(g).trim())?"12th":g;
+}
+function gradeCols(gs){return [...new Set(gs.map(gradeCol))];}
 export function alphaList(){
   const groups={};
   const push=(g,rec)=>{(groups[g]=groups[g]||[]).push(rec);};
@@ -14,7 +22,7 @@ export function alphaList(){
     if(a.type==="reserved")return;
     const d=diffFor(a);
     if(!d.rows && !(compareDoc && d.oldRows))return;
-    const gs=gradesOf(a);
+    const gs=gradeCols(gradesOf(a));
     (gs.length?gs:["(no grade)"]).forEach(g=>push(g,{a,d,gs,state:d.rows?d.state:"removed"}));
   });
   if(compareDoc){
@@ -23,7 +31,7 @@ export function alphaList(){
       if(p.type==="reserved"||live.has(p.id))return;
       const oldRows=rowsFor(p.id,compareDoc.assignments);
       if(!oldRows)return;
-      const gs=String(p.grade||"").split(";").map(s=>s.trim()).filter(Boolean);
+      const gs=gradeCols(String(p.grade||"").split(";").map(s=>s.trim()).filter(Boolean));
       (gs.length?gs:["(no grade)"]).forEach(g=>
         push(g,{a:p,d:{state:"removed",rows:"",oldRows,oldName:p.display},gs,state:"removed"}));
     });
@@ -35,15 +43,16 @@ export function alphaList(){
   // several columns inside its box; the script in the page picks the split that prints largest.
   let html=`<!doctype html><html><head><meta charset="utf-8"><title>ASM Seating by Grade and Advisor Last Name</title>
   <style id="acss">@page{size:36in 24in;margin:.35in}
-  body{font:11px/1.35 Arial,Helvetica,sans-serif;color:#111;margin:0;padding:14px 16px}
+  body{font:11px/1.15 Arial,Helvetica,sans-serif;color:#111;margin:0;padding:14px 16px}
   *{box-sizing:border-box}
-  .page{width:max-content}
+  .page{width:max-content;break-after:page;page-break-after:always}
+  .page:last-child{break-after:auto;page-break-after:auto}
   h1{font-size:19px;margin:0 0 12px}
   .cols{display:flex;gap:16px;align-items:flex-start}
   .col{flex:0 0 auto;border:2px solid #1f3864;border-radius:6px;padding:8px 10px}
   .col h3{margin:0 0 6px;font-size:13px;color:#1f3864}
   .list{column-count:var(--k,1);column-gap:18px}
-  .ln{display:flex;justify-content:space-between;gap:8px;padding:1px 0;break-inside:avoid;white-space:nowrap}
+  .ln{display:flex;justify-content:space-between;gap:8px;padding:0;break-inside:avoid;white-space:nowrap}
   .ln .r{text-align:right;font-variant-numeric:tabular-nums}
   .also{color:#666;font-size:9px}
   .foot{margin-top:10px;font-size:9px;color:#666}
@@ -70,13 +79,15 @@ export function alphaList(){
     document.body.classList.contains('changesonly')?'Show all lines':'Show changes only'">Show changes only</button>`:"")+
   `<span class="note">This opened in a separate window. Closing it returns you to the seating builder —
   nothing here is saved, so print or save as PDF before you close.</span></p>
-  <div class="page"><h1>ASM Seating by Grade and Advisor Last Name</h1>`+
+  <p class="noprint note">Two layouts for now: page 1 has one column per grade, page 2 has two. To print
+  just one, choose its page under “Pages” in the print dialog.</p>`;
+  const top=`<h1>ASM Seating by Grade and Advisor Last Name</h1>`+
   (compareDoc?`<p class="legend2"><b>Compared with ${esc(compareDoc.name)}.</b>
    ▸ changed (${sum.changed}) · + added (${sum.added}) · − removed (${sum.removed}).
-   Old values are struck through; unchanged lines are grey. Use “Show changes only” for a correction list.</p>`:"")+
-  `<div class="cols">`;
+   Old values are struck through; unchanged lines are grey. Use “Show changes only” for a correction list.</p>`:"");
+  let cols='';
   gnames.forEach(g=>{
-    html+=`<div class="col"><h3>${esc(g)}</h3><div class="list">`;
+    cols+=`<div class="col"><h3>${esc(g)}</h3><div class="list">`;
     groups[g].sort((p,q)=>lastName(p.a.display).localeCompare(lastName(q.a.display)))
       .forEach(({a,d,gs,state})=>{
         const other=gs.filter(x=>x!==g);
@@ -88,46 +99,35 @@ export function alphaList(){
         if(compareDoc&&state==="changed"&&d.moved)
           rows='<del>'+esc(d.oldRows)+'</del> <span class="new">'+esc(d.rows)+'</span>';
         if(compareDoc&&state==="removed")rows='<del>'+esc(d.oldRows)+'</del>';
-        html+=`<div class="ln ${compareDoc?state:"plain"}"><span class="nm">${name}`+
+        cols+=`<div class="ln ${compareDoc?state:"plain"}"><span class="nm">${name}`+
           (other.length?` <span class="also">(also ${esc(other.join(", "))})</span>`:"")+
           `</span><span class="r">${rows}</span></div>`;
       });
-    html+="</div></div>";
+    cols+="</div></div>";
   });
-  html+=`</div><div class="foot">Kmp = Kemper Auditorium · rows 200–223 = balcony · F = front wing · B = rear bench</div></div>
+  const foot=`<div class="foot">Kmp = Kemper Auditorium · rows 200–223 = balcony · F = front wing · B = rear bench</div>`;
+  [1,2].forEach(k=>{html+=`<div class="page" data-k="${k}">${top}<div class="cols">${cols}</div>${foot}</div>`;});
+  html+=`
   <script>
-  // Fit to one sheet. Every entry stays on one line, so each column is as wide as the widest entry.
-  // Start with one column per grade; repeatedly give one more column to the grade whose column is
-  // currently tallest, and keep whichever split lets the page print largest. Then zoom to the sheet.
+  // Fit each page to one sheet. Every entry stays on one line, so a column is as wide as the widest
+  // entry. Page 1 uses one column per grade, page 2 two (Nick, 2026-12-01: compare both).
   var SHEET={letter:[11,8.5],tabloid:[17,11],poster:[36,24]}, MARGIN=.35, CGAP=18, PAD=24, size="poster";
   function visible(el){return el.offsetParent!==null;}
   function fitSheet(v){
     size=v;
     var wh=SHEET[v], s=document.getElementById("acss");
     s.textContent=s.textContent.replace(/@page\\{size:[^;]+;/,"@page{size:"+wh[0]+"in "+wh[1]+"in;");
-    var W=(wh[0]-2*MARGIN)*96*0.98, H=(wh[1]-2*MARGIN)*96*0.98, page=document.querySelector(".page");
-    page.style.zoom=1;
-    var cols=[].filter.call(document.querySelectorAll(".col"),visible);
-    var E=0;
-    cols.forEach(function(c){c.style.setProperty("--k",1);c.style.width="auto";
-      [].forEach.call(c.querySelectorAll(".ln"),function(l){if(!visible(l))return;
-        E=Math.max(E,l.querySelector(".nm").offsetWidth+l.querySelector(".r").offsetWidth+8);});});
-    var n=cols.map(function(c){return [].filter.call(c.querySelectorAll(".ln"),visible).length||1;});
-    var best=null;
-    function apply(ks){cols.forEach(function(c,i){c.style.setProperty("--k",ks[i]);
-      c.style.width=(ks[i]*E+(ks[i]-1)*CGAP+PAD)+"px";});}
-    var ks=n.map(function(){return 1;});
-    for(var step=0;step<=cols.length*6;step++){
-      apply(ks);
-      var z=Math.min(W/page.offsetWidth,H/page.offsetHeight);
-      if(!best||z>best.z)best={z:z,ks:ks.slice()};
-      var tallest=0;
-      n.forEach(function(x,i){if(Math.ceil(x/ks[i])>Math.ceil(n[tallest]/ks[tallest]))tallest=i;});
-      if(ks[tallest]>=n[tallest])break;
-      ks[tallest]++;
-    }
-    apply(best.ks);
-    page.style.zoom=best.z;
+    var W=(wh[0]-2*MARGIN)*96*0.98, H=(wh[1]-2*MARGIN)*96*0.98;
+    document.querySelectorAll(".page").forEach(function(page){
+      var k=+page.getAttribute("data-k"), E=0;
+      page.style.zoom=1;
+      var cols=[].filter.call(page.querySelectorAll(".col"),visible);
+      cols.forEach(function(c){c.style.setProperty("--k",1);c.style.width="auto";
+        [].forEach.call(c.querySelectorAll(".ln"),function(l){if(!visible(l))return;
+          E=Math.max(E,l.querySelector(".nm").offsetWidth+l.querySelector(".r").offsetWidth+8);});});
+      cols.forEach(function(c){c.style.setProperty("--k",k);c.style.width=(k*E+(k-1)*CGAP+PAD)+"px";});
+      page.style.zoom=Math.min(W/page.offsetWidth,H/page.offsetHeight);
+    });
   }
   function syncCols(){document.querySelectorAll(".col").forEach(function(c){
     var any=Array.prototype.some.call(c.querySelectorAll(".ln"),function(r){return r.offsetParent!==null;});

@@ -243,27 +243,42 @@ function auditChecks(N) {
     marked.length > 0 && marked.every(t => /^Full row: /.test(t)), JSON.stringify(marked.slice(0, 3)));
 }
 
-// The alpha list: content identical to legacy (grades, names, rows, order); layout as agreed.
+// The alpha list: the same people and rows as legacy, with PG folded into 12th (Nick, 2026-12-01);
+// four columns, alphabetical; two pages (one and two columns per grade), each fitting its sheet.
 async function alphaChecks(legacyHtml, newHtml) {
   const parse = h => new DOMParser().parseFromString(h, "text/html");
   const L = parse(legacyHtml), N = parse(newHtml);
-  const entries = (doc, rowSel, nameSel, rowsSel) => [...doc.querySelectorAll(".col")].map(c => ({
-    grade: c.querySelector("h3").textContent,
-    lines: [...c.querySelectorAll(rowSel)].map(r => r.querySelector(nameSel).textContent.trim() + " | " + r.querySelector(rowsSel).textContent.trim()) }));
-  same("alpha list: same grades, names and rows, in the same order, as legacy",
-    JSON.stringify(entries(L, "tr", "td", "td.r")), JSON.stringify(entries(N, ".ln", ".nm", ".r")));
-  check("alpha list: title is “ASM Seating by Grade and Advisor Last Name”",
-    N.querySelector("h1")?.textContent === "ASM Seating by Grade and Advisor Last Name" && !N.querySelector("h2"));
-  check("alpha list: abbreviation footer kept", /Kmp = Kemper Auditorium/.test(N.querySelector(".foot")?.textContent || ""));
+  const col = g => { const m = g.match(/(\d+)/); return m && +m[1] >= 9 && +m[1] <= 12 ? m[1] + "th" : /^p\.?g/i.test(g.trim()) ? "12th" : g; };
+  const bare = t => t.replace(/\s*\(also [^)]*\)\s*$/, "").trim();
+  const set = (doc, sel, nameSel, rowsSel, scope) => [...new Set([...(scope || doc).querySelectorAll(".col")].flatMap(c =>
+    [...c.querySelectorAll(sel)].map(r => col(c.querySelector("h3").textContent) + " | " + bare(r.querySelector(nameSel).textContent) + " | " + r.querySelector(rowsSel).textContent.trim())))].sort();
+  const legacy = set(L, "tr", "td", "td.r");
+  const pages = [...N.querySelectorAll(".page")];
+  same("alpha list: same people and rows as legacy, with PG folded into 12th (page 1)",
+    JSON.stringify(legacy), JSON.stringify(set(N, ".ln", ".nm", ".r", pages[0])));
+  same("alpha list: page 2 lists exactly what page 1 does",
+    JSON.stringify(set(N, ".ln", ".nm", ".r", pages[0])), JSON.stringify(set(N, ".ln", ".nm", ".r", pages[1])));
+  const heads = [...pages[0].querySelectorAll(".col h3")].map(h => h.textContent);
+  check("alpha list: four columns, 9th–12th, no PG column", heads.join() === "9th,10th,11th,12th", heads.join());
+  const lastName = d => d.replace(/^[A-Z][a-z]?\.\s*/, "");
+  const sorted = [...pages[0].querySelectorAll(".col")].every(c => {
+    const names = [...c.querySelectorAll(".ln .nm")].map(e => bare(e.textContent).replace(/, [^,]*$/, ""));
+    return names.every((n, i) => i === 0 || names[i - 1].localeCompare(n) <= 0); });
+  check("alpha list: each column alphabetical by last name", sorted);
+  check("alpha list: title is “ASM Seating by Grade and Advisor Last Name” on each page",
+    pages.every(p => p.querySelector("h1")?.textContent === "ASM Seating by Grade and Advisor Last Name") && !N.querySelector("h2"));
+  check("alpha list: abbreviation footer kept on each page", pages.every(p => /Kmp = Kemper Auditorium/.test(p.querySelector(".foot")?.textContent || "")));
   check("alpha list: 24×36 is the default size", N.querySelector('option[value="poster"]')?.selected);
   const f = document.createElement("iframe"); f.style.cssText = "position:absolute;left:-10000px;width:1200px;height:800px";
   await new Promise(r => { f.onload = r; f.srcdoc = newHtml; document.body.appendChild(f); });
-  const p = f.contentDocument.querySelector(".page"), z = parseFloat(p.style.zoom);
-  const W = (36 - 0.7) * 96, H = (24 - 0.7) * 96, w = p.offsetWidth * z / W, h = p.offsetHeight * z / H;
-  const pages = f.contentDocument.querySelectorAll(".page").length;
+  const W = (36 - 0.7) * 96, H = (24 - 0.7) * 96;
+  const fit = [...f.contentDocument.querySelectorAll(".page")].map(p => { const z = parseFloat(p.style.zoom);
+    return { k: p.dataset.k, cols: [...p.querySelectorAll(".col")].map(c => c.style.getPropertyValue("--k")).join(""),
+             w: +(p.offsetWidth * z / W).toFixed(3), h: +(p.offsetHeight * z / H).toFixed(3) }; });
   f.remove();
-  check("alpha list: one page that fills its 24×36 sheet in one direction without overflowing",
-    pages === 1 && w <= 1 && h <= 1 && Math.max(w, h) > 0.95, JSON.stringify({ pages, w: w.toFixed(3), h: h.toFixed(3) }));
+  check("alpha list: two pages, one column per grade then two, each filling its 24×36 sheet in one direction",
+    fit.length === 2 && fit[0].cols === "1111" && fit[1].cols === "2222" &&
+    fit.every(x => x.w <= 1 && x.h <= 1 && Math.max(x.w, x.h) > 0.95), JSON.stringify(fit));
 }
 
 // The poster as agreed with Nick (backlog item 1, round 1).
