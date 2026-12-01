@@ -75,6 +75,9 @@ hand-maintained data that would go stale.
 - **Delete** a version. Not the one currently active. Deleting a middle version just removes
   the checkpoint — snapshots are full, so A → C still reads cleanly.
 - Saving a new version from an older point is allowed; it appends. No version tree needed.
+- **Then: printed titles from the term.** The alpha list's heading is a placeholder, "ASM Seating by
+  Grade and Advisor Last Name" (Nick, 2026-12-01). Once the year and term exist, use them in it,
+  for example "ASM Seating, Winter 2027, by Grade and Advisor Last Name". Agree the wording.
 
 ## 5. Advisory list
 
