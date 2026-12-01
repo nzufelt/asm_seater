@@ -314,26 +314,28 @@ async function posterChecks(N, html) {
     JSON.stringify(pages));
   check("poster: 24×36 is the default size", doc.querySelector('option[value="poster"]').selected);
 
-  // Names (Nick, 2026-12-01): every run of 3+ seats shows its full name (initial dropped, never
-  // trimmed) and count inside its own bar, at least at the base size. A run of 1-2 seats either
-  // joins the same advisory's run in the next row (one bridge, no label) or keeps its own label.
+  // Names (Nick, 2026-12-01): an advisory's bars in neighbouring rows that share seats are joined by
+  // bridges; the biggest bar of each group shows the full name and count, the rest "U. 2" (last-name
+  // initial and their own count). Every bar is labelled.
   const S = N.get("S"), runsOf = N.get("runsOf"), advById = N.get("advById"), inPlan = N.get("areaInPlan");
   const want = [];
   for (const [id, a] of Object.entries(S.areas)) if (inPlan(id)) for (const r of a.rows)
-    for (const run of runsOf(id, r)) want.push({ txt: advById(run.id).display.replace(/^[A-Z][a-z]?\.\s*/, "") + " " + run.n, n: run.n });
+    for (const run of runsOf(id, r)) want.push({ name: advById(run.id).display.replace(/^[A-Z][a-z]?\.\s*/, ""), n: run.n });
   const bars = [...doc.querySelectorAll(".run")];
-  const shown = bars.map(e => e.textContent).filter(Boolean);
-  const longs = want.filter(x => x.n >= 3).map(x => x.txt);
-  check("poster: every run of 3+ seats is labelled with its full name and count",
-    longs.every(t => shown.includes(t)), `missing: ${longs.filter(t => !shown.includes(t)).slice(0, 5).join(", ")}`);
-  const unlabelled = bars.filter(e => !e.textContent).length, bridges = doc.querySelectorAll(".bridge").length;
-  check("poster: every unlabelled short run is joined to its neighbour by exactly one bridge",
-    unlabelled === bridges && bars.length === want.length && shown.length + unlabelled === want.length,
-    `${want.length} runs, ${shown.length} labelled, ${unlabelled} unlabelled, ${bridges} bridges`);
-  check("poster: no labels beside rows", !doc.querySelector(".olab"));
-  const resized = bars.filter(e => e.textContent && +e.textContent.match(/(\d+)$/)[1] >= 3 && e.style.fontSize);
-  check("poster: every run of 3+ seats shows its name at the same, base size", resized.length === 0,
+  check("poster: one bar per run, every bar labelled", bars.length === want.length && bars.every(e => e.textContent),
+    `${want.length} runs, ${bars.length} bars, ${bars.filter(e => !e.textContent).length} unlabelled`);
+  const abbr = bars.filter(e => e.classList.contains("abbr")), bridges = doc.querySelectorAll(".bridge").length;
+  check("poster: joined bars other than the biggest show \u201cinitial. count\u201d, and each is bridged",
+    abbr.length > 0 && abbr.every(e => /^[A-Z]\. \d+$/.test(e.textContent)) && bridges >= abbr.length,
+    `${abbr.length} short labels, ${bridges} bridges; e.g. ${abbr.slice(0, 3).map(e => e.textContent).join(", ")}`);
+  const fullNames = new Set(want.map(w => w.name + " " + w.n));
+  const fulls = bars.filter(e => !e.classList.contains("abbr"));
+  check("poster: every other bar shows a full name and count",
+    fulls.every(e => fullNames.has(e.textContent)), fulls.filter(e => !fullNames.has(e.textContent)).slice(0, 3).map(e => e.textContent).join(", "));
+  const resized = bars.filter(e => e.style.fontSize && !(!e.classList.contains("abbr") && +e.textContent.match(/(\d+)$/)[1] <= 2));
+  check("poster: one label size; only unjoinable 1\u20132 seat bars may be smaller", resized.length === 0,
     resized.slice(0, 3).map(e => e.textContent + " " + e.style.fontSize).join(", "));
+  check("poster: no labels beside rows", !doc.querySelector(".olab"));
   check("poster: every coloured bar uses dark text",
     [...doc.querySelectorAll(".run")].every(e => !/color:#ffffff/i.test(e.getAttribute("style"))));
 
@@ -355,13 +357,13 @@ async function posterChecks(N, html) {
   f.remove();
   const [c, ...later] = pg;
   // Fits with slack (printing lays text out a little differently): 97% of the width, 94% of the height.
-  check("poster: the main floor page fills the sheet's height (zoom, then taller rows), with print slack",
-    pg.length === 3 && c.h > 0.9 && c.h <= 0.95 && c.w <= 0.98 && c.rh >= 14, JSON.stringify(c));
+  check("poster: the main floor page fills the sheet's height (zoom, then taller rows), with print slack, centred across",
+    pg.length === 3 && c.h > 0.9 && c.h <= 0.95 && c.w <= 0.98 && c.rh >= 14 && Math.abs(c.left * 2 + c.w - 1) < 0.01, JSON.stringify(c));
   // Nick: the main floor's exact scale made Kemper too small; filling its sheet looked stretched.
   // Centred vertically with padding, not margin: printers drop a top margin at a page break.
   check("poster: balcony and plan room pages are at least the main floor's scale, same row height, centred both ways (padding), fit",
     later.length === 2 && later.every(k => k.rh === c.rh && k.z >= c.z && k.w <= 0.98 && k.top * 2 + k.h <= 0.95 &&
-      Math.abs(k.left * 2 + k.w - 0.97) < 0.02 && Math.abs(k.top * 2 + k.h - 0.94) < 0.02),
+      Math.abs(k.left * 2 + k.w - 1) < 0.01 && Math.abs(k.top * 2 + k.h - 0.94) < 0.02),
     JSON.stringify(later));
 }
 

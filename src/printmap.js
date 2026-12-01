@@ -21,19 +21,40 @@ export function printMap(){
   const S_=14, GAP=2;                      // seat height on paper, and the gap between seats
   const COLORS=posterColors();             // light shades only, so every label is dark text
   const live=planVenues();
-  // Labels (Nick, 2026-12-01). Every label sits inside its own bar, centred, all at one size.
-  // Runs of SHORT seats or fewer carry no name: they are joined, by a bridge in the advisory's
-  // colour, to the same advisory's run in the row above or below. Seats are made just wide enough
-  // that every longer run holds its full name and count at that size, so the tightest 3-seat run
-  // sets it. Each band of a room (wings, blocks, benches...) gets its own seat width.
+  // Labels and joins (Nick, 2026-12-01). An advisory's bars in neighbouring rows of the same block
+  // that share seats are joined, by bridges in its colour, into one group. In each group the biggest
+  // bar (most seats; the higher row on a tie) shows the full name and count; the others show the
+  // last-name initial and their own count ("U. 2"). An unjoined bar shows its full name; one of SHORT
+  // seats or fewer that cannot fit it is the exception, shrunk to fit. Every other label is one
+  // size, centred. Each band of a room (wings, blocks, benches...) gets its own seat width, just wide
+  // enough for its labels.
   const SHORT=2, BASE_FONT=8.5;
-  const labelOf=run=>posterName((advById(run.id)||{display:"?"}).display)+" "+run.n;
-  const seatWidthFor=list=>{let w=14;      // never narrower than a square seat
-    list.forEach(([id,a])=>a.rows.forEach(r=>runsOf(id,r).forEach(run=>{if(run.n<=SHORT)return;
-      w=Math.max(w,Math.ceil((textWidth(labelOf(run))+6+GAP)/run.n-GAP));})));
-    return w;};
+  const nameOf=id=>posterName((advById(id)||{display:"?"}).display);
   const leadOf=(a,r)=>{const pad=Math.max.apply(null,a.rows.map(x=>x.seats))-r.seats;
     return a.align==="center"?Math.floor(pad/2):(a.align==="right"?pad:0);};
+  const analysed=new Map();                // area id -> per row: [{run, at, txt, full, joined, up}]
+  const analyse=(id,a)=>{
+    if(analysed.has(id))return analysed.get(id);
+    const rows=a.rows.map(r=>runsOf(id,r).map(run=>({run,at:leadOf(a,r)+run.start,up:null})));
+    const parent=new Map(), find=x=>{while(parent.get(x)!==x)x=parent.get(x);return x;};
+    rows.flat().forEach(x=>parent.set(x,x));
+    rows.forEach((list,ri)=>{if(!ri)return;const above=a.rows[ri-1];
+      list.forEach(x=>rows[ri-1].forEach(y=>{if(y.run.id!==x.run.id)return;
+        const lo=Math.max(x.at,y.at), hi=Math.min(x.at+x.run.n,y.at+y.run.n);
+        if(hi<=lo)return;
+        if(!x.up||hi-lo>x.up.hi-x.up.lo)x.up={lo,hi,gap:above.gapAfter?12:2};   // bridge to the row above
+        parent.set(find(x),find(y));}));});
+    const groups=new Map();
+    rows.flat().forEach(x=>{const g=find(x);if(!groups.has(g))groups.set(g,[]);groups.get(g).push(x);});
+    groups.forEach(list=>{                 // list is in row order, so a tie keeps the higher row
+      const big=list.reduce((b,x)=>x.run.n>b.run.n?x:b,list[0]);
+      list.forEach(x=>{const nm=nameOf(x.run.id);x.joined=list.length>1;x.full=x===big;
+        x.txt=x.full?nm+" "+x.run.n:nm.charAt(0)+". "+x.run.n;});});
+    analysed.set(id,rows);return rows;};
+  const seatWidthFor=list=>{let w=14;      // never narrower than a square seat
+    list.forEach(([id,a])=>analyse(id,a).flat().forEach(x=>{if(!x.joined&&x.run.n<=SHORT)return;
+      w=Math.max(w,Math.ceil((textWidth(x.txt)+6+GAP)/x.run.n-GAP));}));
+    return w;};
   const diffOn=!!compareDoc;
   const changedIds=new Set();
   if(diffOn)S.advisories.forEach(a=>{const d=diffFor(a);if(d.state!=="same")changedIds.add(a.id);});
@@ -52,21 +73,6 @@ export function printMap(){
     const areas=Object.entries(S.areas).filter(([id,a])=>a.group===v.id)
       .sort((a,b)=>(a[1].col||0)-(b[1].col||0));
     const bandOf=a=>a[1].band||"blocks";
-    // Each run: its label and text size, or, for a short run, the neighbouring row it joins.
-    // A short run joins the same advisory's run in the row above or below whose seats overlap it
-    // (the longer one if both). With no such neighbour it keeps a label, shrunk to fit.
-    const placed=(id,a,ri,SW)=>{const r=a.rows[ri];
-      return runsOf(id,r).map(run=>{
-        const txt=labelOf(run), w=run.n*(SW+GAP)-GAP, tw=textWidth(txt);
-        const at=leadOf(a,r)+run.start;
-        let join=null;
-        if(run.n<=SHORT)[-1,1].forEach(d=>{const nr=a.rows[ri+d];if(!nr)return;
-          runsOf(id,nr).forEach(o=>{if(o.id!==run.id)return;
-            const ot=leadOf(a,nr)+o.start, lo=Math.max(at,ot), hi=Math.min(at+run.n,ot+o.n);
-            if(hi>lo&&(!join||o.n>join.n))join={dir:d,n:o.n,lo,hi,gap:d<0?(nr.gapAfter?12:2):(r.gapAfter?12:2)};});});
-        // A short run with no neighbour to join keeps its label, shrunk to fit (the exception).
-        return {run,txt,w,at,join,size:join||tw+6<=w?0:Math.max(4,BASE_FONT*(w-6)/tw)};
-      });};
     // Blocks in the same column of bands with the same column set share a slot as wide as the widest
     // of them, and sit centred in it, so the wings line up over their blocks (Nick, 2026-12-01).
     // Inside its slot each block is only as wide as its own widest row.
@@ -93,7 +99,8 @@ export function printMap(){
         a.rows.forEach((r,ri)=>{
           const lead=leadOf(a,r);
           const colOff=(colW-seatsW)/2/(SW+GAP);   // in seats; .seats is centred in .seatcol by CSS
-          const ps=placed(id,a,ri,SW);
+          const ps=analyse(id,a)[ri].map(x=>{const w=x.run.n*(SW+GAP)-GAP, tw=textWidth(x.txt);
+            return {...x,w,size:tw+6<=w?0:Math.max(4,BASE_FONT*(w-6)/tw)};});
           body+=`<div class="rw${r.gapAfter?" gapAfter":""}"><span class="rl">${esc(r.label)}</span>`;
           body+=`<span class="seatcol" style="width:${colW}px">`+
                 `<span class="seats" style="width:${widest*(SW+GAP)}px">`;
@@ -110,13 +117,13 @@ export function printMap(){
           ps.forEach(x=>{
             const c=COLORS[x.run.id]||{bg:"#ccc",fg:"#111"};
             const left=(colOff+lead+x.run.start)*(SW+GAP);
-            body+=`<span class="run${changedIds.has(x.run.id)?" chg":""}" style="left:${left}px;width:${x.w}px;`+
-                  `background:${c.bg};color:${c.fg}${x.size?";font-size:"+x.size.toFixed(1)+"px":""}">${x.join?"":esc(x.txt)}</span>`;
-            // The bridge: the advisory's colour across the gap to the row it joins, over the
-            // seats the two runs share, covering both bars' borders so they read as one shape.
-            if(x.join){const j=x.join;
+            body+=`<span class="run${x.full?"":" abbr"}${changedIds.has(x.run.id)?" chg":""}" style="left:${left}px;width:${x.w}px;`+
+                  `background:${c.bg};color:${c.fg}${x.size?";font-size:"+x.size.toFixed(1)+"px":""}">${esc(x.txt)}</span>`;
+            // The bridge: the advisory's colour across the gap to the row above, over the seats the
+            // two bars share. It sits under the bars, so their borders still mark the row change.
+            if(x.up){const j=x.up;
               body+=`<span class="bridge" style="left:${(colOff+j.lo)*(SW+GAP)}px;width:${(j.hi-j.lo)*(SW+GAP)-GAP}px;`+
-                    (j.dir<0?`top:${-j.gap-1}px;`:`top:calc(var(--rh) - 1px);`)+`height:${j.gap+2}px;background:${c.bg}"></span>`;}
+                    `top:${-j.gap-1}px;height:${j.gap+2}px;background:${c.bg}"></span>`;}
           });
           body+='</span></div>';
         });
@@ -198,7 +205,7 @@ export function printMap(){
     s.textContent=s.textContent.replace(/@page\\{size:[^;]+;/,"@page{size:"+wh[0]+"in "+wh[1]+"in;");
     // Slack: printing lays text out slightly differently from the screen, so leave room (the key
     // was pushed onto its own page at 2%).
-    var W=(wh[0]-2*MARGIN)*96*0.97, H=(wh[1]-2*MARGIN)*96*0.94, first=null;
+    var WF=(wh[0]-2*MARGIN)*96, W=WF*0.97, H=(wh[1]-2*MARGIN)*96*0.94, first=null;
     document.querySelectorAll(".page").forEach(function(p,i){
       p.style.zoom=1; p.style.marginLeft="0"; p.style.paddingTop="0"; p.style.setProperty("--rh",BASE+"px");
       var z;
@@ -209,11 +216,13 @@ export function printMap(){
           if(p.offsetHeight*z<=H)lo=m;else hi=m;}
         p.style.setProperty("--rh",lo+"px");
         first={z:z,rh:lo};
+        p.style.marginLeft=Math.max(0,(WF/z-p.offsetWidth)/2)+"px";       // centred too (Nick's markup)
+        p.style.paddingTop=Math.max(0,(H/z-p.offsetHeight)/2)+"px";
       }else{
         p.style.setProperty("--rh",first.rh+"px");
         var fill=Math.min(W/p.offsetWidth,H/p.offsetHeight);
         z=Math.min(fill,first.z+PLAN_ROOM*(fill-first.z));
-        p.style.marginLeft=Math.max(0,(W/z-p.offsetWidth)/2)+"px";
+        p.style.marginLeft=Math.max(0,(WF/z-p.offsetWidth)/2)+"px";
         // Padding, not margin: a printer drops the top margin of a box that starts a new page.
         p.style.paddingTop=Math.max(0,(H/z-p.offsetHeight)/2)+"px";
       }
