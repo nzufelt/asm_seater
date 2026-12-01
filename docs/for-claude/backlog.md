@@ -145,6 +145,18 @@ Depends on migration step 2b (the default layout comes from `data/ASM_seat_layou
   every load for a deliberate one-term change.
 - Consider a direct "Save seat layout" link in the notice, so the hand-off is one click.
 
+## 11. Follow-ups from the split and the poster (raised 2026-12-01)
+
+- **Check the poster with real data.** It was designed on synthetic data, whose invented names
+  run longer than real surnames. Nick: open the real year file in the live app, Print Map at
+  24×36, and look before the winter poster goes up. Claude cannot do this (no real data).
+- **Review the alpha list the same way.** It is used like the poster (posted outside the chapel,
+  emailed to advisors), so it may deserve the same marked-up-printout rounds.
+- **Tidy 8 unused imports** left by the mechanical module split (e.g. `dirty` in `planner.js`,
+  which only uses a local of that name). Harmless; no behaviour change.
+- **Optional:** a line in the poster window telling the printer to untick Chrome's "Headers and
+  footers" (they print the title, file path and date in the corners).
+
 ## Already built this session, verify it survives the split
 
 - Term and year pickers in the version windows.
