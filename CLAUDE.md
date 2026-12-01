@@ -33,10 +33,10 @@ GitHub Pages serves these files as they are.
 
 ## Branches
 
-**Work on `dev`.** `main` is the stable version GitHub Pages publishes
-(https://nzufelt.github.io/asm_seater/). Commit and push to `dev` freely; merge `dev` into
-`main` (fast-forward only) and push `main` only when Nick says to publish. See
-`docs/for-nick/publishing.md`.
+`main` is what GitHub Pages publishes (https://nzufelt.github.io/asm_seater/); pushing `main`
+publishes. **Until Nick declares a stable v1, work on `main`**, and push only when he asks
+(Nick, 2026-12-01). After v1, work moves to `dev`, and publishing means merging `dev` into `main`
+(fast-forward only) when he says. See `docs/for-nick/publishing.md`.
 
 ## How the code is organised
 

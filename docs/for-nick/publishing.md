@@ -9,6 +9,9 @@ two of every push, so what is on `main` is what she gets.
 
 ## Two branches: `main` is live, `dev` is work in progress
 
+**For now, until you call the app a stable v1, work happens on `main`** (your call, 2026-12-01),
+and pushing publishes. The `dev` branch exists and waits. After v1, this is how it works:
+
 - **`main`** is the stable, published version. Nothing is committed to it directly.
 - **`dev`** is where all new work happens: commits, tests, as many rounds as it takes. Pushing
   `dev` to GitHub is a backup; it does not change the live site.
