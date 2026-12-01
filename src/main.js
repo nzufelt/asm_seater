@@ -1,11 +1,28 @@
+// Entry point. Load-time statements from legacy, in their original order, ending with boot().
+import {advById, dl, esc, gradeCmp, gradesOf, key, plural, slug} from "./util.js";
+
 "use strict";
 /* ============================ state ============================ */
 const LS="asm-seating-autosave-v3";   // sessionStorage: one draft per browser tab
-let S=null, sel=null, mode="assign", showLabels=true, SZ=24;
-let painting=false, eraseMode=false, curVenue=null, armed=null;
+let S=null;
+let sel=null;
+let mode="assign";
+let showLabels=true;
+let SZ=24;
+let painting=false;
+let eraseMode=false;
+let curVenue=null;
+let armed=null;
 SZ=24;
-let history=[], hIndex=-1, dirty=false, fileHandle=null, fileName="", compareDoc=null, alphaWin=null;
-let dirHandle=null, dirName="";
+let history=[];
+let hIndex=-1;
+let dirty=false;
+let fileHandle=null;
+let fileName="";
+let compareDoc=null;
+let alphaWin=null;
+let dirHandle=null;
+let dirName="";
 const canPickFolder=(()=>{try{return typeof window.showDirectoryPicker==="function";}catch(e){return false;}})();
 async function chooseFolder(){
   if(!canPickFolder){
@@ -56,16 +73,6 @@ function applyTheme(t){
 }
 function currentTheme(){try{return localStorage.getItem(LS_THEME)||"system";}catch(e){return "system";}}
 applyTheme(currentTheme());
-function gradeRank(g){
-  g=String(g||"").trim();
-  if(!g)return 95;
-  if(/^p\.?g/i.test(g))return 13;          // PG on its own sorts after 12
-  const m=g.match(/(\d+)/);
-  if(m)return parseInt(m[1],10);            // 9, 10, 11, 12 — "12th/PG" sorts as 12
-  if(/post\s*grad/i.test(g))return 13;
-  return 90;
-}
-function gradeCmp(a,b){return gradeRank(a)-gradeRank(b)||String(a).localeCompare(String(b));}
 
 /* ---------- color: Andover hues by grade, shaded so neighbors never match ---------- */
 const BRAND={"12":"#0031A7","11":"#F37021","10":"#98CB52","9":"#44B8F3",
@@ -155,12 +162,6 @@ function assignColors(){
 }
 function colorFor(id){return (COLORS[id]||{}).bg||"#9aa3b2";}
 function inkFor(id){return (COLORS[id]||{}).fg||"#10151f";}
-function key(a,r,i){return a+"|"+r+"|"+i;}
-function advById(id){return S.advisories.find(a=>a.id===id)||null;}
-function slug(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");}
-function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;")
-  .replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
-function gradesOf(a){return String(a.grade||"").split(";").map(s=>s.trim()).filter(Boolean);}
 function bundled(id){try{return JSON.parse(document.getElementById(id).textContent);}catch(e){return null;}}
 
 function freshState(){
@@ -554,7 +555,10 @@ function toggleChair(areaId,row,i){
 }
 
 /* ============================ interaction ============================ */
-let strokeSet=0, strokeCleared=0, strokeWho=null, pendingSelect=null;
+let strokeSet=0;
+let strokeCleared=0;
+let strokeWho=null;
+let pendingSelect=null;
 function paint(el){
   if(!el||!el.classList.contains("seat"))return;
   const k=key(el.dataset.a,el.dataset.r,el.dataset.i);
@@ -641,7 +645,6 @@ function updateStatus(){
 `);
 }
 function status(h){document.getElementById("statusText").innerHTML=h;}
-function plural(n,w){return n+" "+w+(n===1?"":"s");}
 
 /* ---------- selection card, connector, and jump-to-room ---------- */
 const LS_JUMP="asm-jump-to-room";
@@ -1209,11 +1212,6 @@ function exportCards(){
   const cn=S.docColorNames||{};
   status(`Downloading ${names.length} Word file${names.length===1?"":"s"}${note} \u2014 `+
     names.map(n=>n+(cn[n]?" ("+cn[n]+")":"")).join(", ")+".");
-}
-function dl(blob,name){
-  const u=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=u;a.download=name;document.body.appendChild(a);a.click();
-  setTimeout(()=>{URL.revokeObjectURL(u);a.remove();},2000);
 }
 
 /* ============================ files ============================ */
@@ -2318,28 +2316,28 @@ boot();
 
 // Test access only (test.html). Shrinks as code moves into its own modules.
 export {
-  chooseFolder, venuePlan, planVenues, planHasAlternate, areaInPlan, seatsInPlan, sharedSeats, planLabel,
-  applyTheme, currentTheme, gradeRank, gradeCmp, gradeKey, hexToHsl, hslToHex, luminance,
-  inkOn, shadesFor, adjacency, assignColors, colorFor, inkFor, key, advById,
-  slug, esc, gradesOf, bundled, freshState, boot, autosave, snapshot,
-  resetHistory, pushHistory, restoreTo, undo, redo, showHistory, markDirty, markClean,
-  paintChrome, rowOf, isChair, rowHasChairs, runsOf, seatNote, pendingFromReqs, renderSide,
-  venueAreas, renderMap, blockEl, mk, addRunLabels, shortName, changeSeats, removeSeatAt,
-  toggleChair, paint, commit, updateStatus, status, plural, jumpEnabled, setJump,
-  venueOfAdvisory, renderSelCard, updateWire, focusSelection, parseCSV, importRoster, sortAdv, csvTemplate,
-  initialOf, csvCell, exportRosterCsv, lastName, alphaList, showCompare, printMap, crc32,
-  zip, run, para, docColor, cardXml, docx, numish, buildDocs,
-  docsForState, cardFingerprint, changedCards, exportCards, dl, docPayload, suggestedName, saveDoc,
-  saveAsDoc, openDoc, saveVenue, openFile, reconcile, resetBlank, setCompare, clearCompare,
-  paintCompareChip, rowsFor, diffFor, diffSummary, yearOptions, termPicker, newId, docSnap,
-  chapelLowerIds, addChangeSet, revertToSet, showVersions, runsIn, eachRow, sizesIn, rowsTouchedKey,
-  cardWeight, weighOf, boundaryEdges, rowsOfAdvisory, freeEndSeat, emptyNextTo, gradeOfId, findChain,
-  applyChain, applyCycle, findCycle, reqText, planBatch, cardsChangedBy, nextLowerThird, showChanges,
-  advSelect, formFor, renderReqList, runPlan, field, input, seatCountOf, gradePicker,
-  showEditAdvisory, ctl, helpBtn, segmented, showSettings, showHelp, closeHelp, renderAll,
   LS, S, sel, mode, showLabels, SZ, painting, eraseMode,
   curVenue, armed, history, hIndex, dirty, fileHandle, fileName, compareDoc,
-  alphaWin, dirHandle, dirName, canPickFolder, activePlan, HISTORY_CAP, canWriteFiles, LS_THEME,
-  GRADE_LABEL, SHADE_L, COLORS, strokeSet, strokeCleared, strokeWho, pendingSelect, LS_JUMP,
-  CRCT, BRK, PALETTE, TERMS, reqs, pendingPlan, GRADE_BOXES, dt
+  alphaWin, dirHandle, dirName, canPickFolder, chooseFolder, activePlan, venuePlan, planVenues,
+  planHasAlternate, areaInPlan, seatsInPlan, sharedSeats, planLabel, HISTORY_CAP, canWriteFiles, LS_THEME,
+  applyTheme, currentTheme, BRAND, BRAND_NAME, GRADE_LABEL, gradeKey, hexToHsl, hslToHex,
+  luminance, inkOn, SHADE_L, shadesFor, COLORS, adjacency, assignColors, colorFor,
+  inkFor, bundled, freshState, boot, autosave, DOC_KEYS, snapshot, resetHistory,
+  pushHistory, restoreTo, undo, redo, showHistory, markDirty, markClean, paintChrome,
+  rowOf, isChair, rowHasChairs, runsOf, seatNote, pendingFromReqs, renderSide, venueAreas,
+  MODEHELP, renderMap, blockEl, mk, addRunLabels, shortName, changeSeats, removeSeatAt,
+  toggleChair, strokeSet, strokeCleared, strokeWho, pendingSelect, paint, commit, updateStatus,
+  status, LS_JUMP, jumpEnabled, setJump, venueOfAdvisory, renderSelCard, updateWire, focusSelection,
+  parseCSV, importRoster, sortAdv, csvTemplate, initialOf, csvCell, exportRosterCsv, lastName,
+  alphaList, showCompare, printMap, CRCT, crc32, zip, run, para,
+  BRK, PALETTE, docColor, cardXml, docx, numish, buildDocs, docsForState,
+  cardFingerprint, changedCards, exportCards, docPayload, suggestedName, saveDoc, saveAsDoc, openDoc,
+  saveVenue, openFile, reconcile, resetBlank, setCompare, clearCompare, paintCompareChip, rowsFor,
+  diffFor, diffSummary, TERMS, yearOptions, termPicker, newId, docSnap, chapelLowerIds,
+  addChangeSet, revertToSet, showVersions, runsIn, eachRow, sizesIn, rowsTouchedKey, cardWeight,
+  weighOf, boundaryEdges, rowsOfAdvisory, freeEndSeat, emptyNextTo, gradeOfId, findChain, applyChain,
+  applyCycle, findCycle, reqs, reqText, planBatch, cardsChangedBy, nextLowerThird, showChanges,
+  advSelect, formFor, renderReqList, pendingPlan, runPlan, field, input, seatCountOf,
+  GRADE_BOXES, gradePicker, showEditAdvisory, ctl, helpBtn, segmented, showSettings, showHelp,
+  closeHelp, dt, renderAll
 };
