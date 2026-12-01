@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASM tests</title>
+<!--
+  Regression checks for the ASM Seating Builder. Serve the repo (python3 -m http.server 8000)
+  and open http://localhost:8000/test.html. ES modules do not load from file://.
+
+  It loads the frozen legacy app and the new app side by side in hidden frames, opens the same
+  synthetic fixture in each, and requires their output to be identical: planner, pew cards,
+  alpha list, printed map, rendered page, dialogs. It also checks the planner numbers recorded
+  in docs/for-claude/planner.md. Nothing is saved or downloaded; autosave goes to this tab's
+  sessionStorage only, so seating open in another tab is untouched.
+-->
+<style>
+  :root { --fg:#1b1f24; --bg:#fff; --muted:#5b6470; --pass:#1e7d4f; --fail:#c0392b; --line:#e3e6ea; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e8eaed; --bg:#14171c; --muted:#9aa3ad; --pass:#5cc88f; --fail:#ff7a6b; --line:#2a2f37; } }
+  body { font: 14px/1.45 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  #summary { font-weight: 600; margin: 0 0 12px; }
+  #summary.pass { color: var(--pass); } #summary.fail { color: var(--fail); }
+  h2 { font-size: 15px; margin: 18px 0 4px; border-bottom: 1px solid var(--line); }
+  ol { margin: 0; padding-left: 22px; }
+  li.pass::marker { color: var(--pass); } li.fail { color: var(--fail); }
+  .detail { color: var(--muted); font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
+  iframe { position: absolute; left: -10000px; top: 0; width: 1400px; height: 900px; border: 0; }
+</style>
+</head>
+<body>
+<h1>ASM Seating Builder: legacy vs new</h1>
+<p id="summary">Running…</p>
+<div id="out"></div>
+
+<script type="module">
+const FIXTURES = ["fall-2026-v1", "fall-2026-v2"];
+
+// Recorded in docs/for-claude/planner.md, "Synthetic fixtures": [moves, cards, warnings].
+// v1 reproduces the documented real-run answers; v2 is a baseline from the legacy app.
+const EXPECTED = {
+  "fall-2026-v1": { A: [14, 10, 0], B: [13, 11, 0], C: [21, 43, 0] },
+  "fall-2026-v2": { A: [15, 10, 1], B: [15, 13, 0], C: [21, 43, 1] },
+};
+
+// Every module the new app may be split into. Files that do not exist yet are skipped,
+// so this list can run ahead of the split.
+const MODULES = ["main", "util", "state", "layout", "seatmap", "sidebar", "planner",
+                 "versions", "cards", "alphalist", "printmap", "colors", "ui", "help"];
+
+let pass = 0, fail = 0, list = null;
+const out = document.getElementById("out");
+const clone = x => JSON.parse(JSON.stringify(x));
+
+function section(title) {
+  const h = document.createElement("h2"); h.textContent = title; out.appendChild(h);
+  list = document.createElement("ol"); out.appendChild(list);
+}
+function check(name, ok, detail = "") {
+  ok ? pass++ : fail++;
+  const li = document.createElement("li");
+  li.className = ok ? "pass" : "fail";
+  li.textContent = (ok ? "pass  " : "FAIL  ") + name;
+  if (!ok && detail) { const d = document.createElement("div"); d.className = "detail"; d.textContent = detail; li.appendChild(d); }
+  list.appendChild(li);
+}
+// Exact equality, with the first difference shown when it fails.
+function same(name, a, b) {
+  if (a === b) return check(name, true);
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  const cut = s => JSON.stringify(String(s).slice(Math.max(0, i - 60), i + 60));
+  check(name, false, `first difference at character ${i} (lengths ${a.length} / ${b.length})\nlegacy: ${cut(a)}\nnew:    ${cut(b)}`);
+}
+function guard(name, fn) {
+  try { return fn(); } catch (e) { check(name + " (threw)", false, e.stack || String(e)); return undefined; }
+}
+
+// Load an app in a hidden frame and quiet every way it talks to the outside world.
+async function loadFrame(src) {
+  sessionStorage.clear();   // both apps restore an autosave on boot; start each one clean
+  const f = document.createElement("iframe");
+  await new Promise(r => { f.onload = r; f.src = src; document.body.appendChild(f); });
+  const w = f.contentWindow;
+  w.alert = () => {}; w.confirm = () => true; w.prompt = () => null;
+  w.__blobs = []; w.URL.createObjectURL = b => { w.__blobs.push(b); return "blob:test"; };
+  w.URL.revokeObjectURL = () => {};
+  w.HTMLAnchorElement.prototype.click = function () {};
+  w.__popups = [];
+  w.open = () => {
+    const doc = { html: "", open() {}, write(h) { this.html += h; }, close() {} };
+    w.__popups.push(doc);
+    return { document: doc, focus() {}, close() {}, closed: false, addEventListener() {} };
+  };
+  return { w, d: w.document };
+}
+
+// Legacy: one classic script, so functions are on window and `let`s are reachable by eval.
+async function legacyApp() {
+  const app = await loadFrame("legacy/index.html");
+  app.get = n => (typeof app.w[n] === "function" ? app.w[n] : app.w.eval(n));
+  app.name = "legacy"; return app;
+}
+// New: import the modules inside the frame, which returns the instances the app is running.
+async function newApp() {
+  const app = await loadFrame("index.html");
+  const spaces = [];
+  for (const m of MODULES) {
+    const url = new URL(`src/${m}.js`, location.href).href;
+    if (!(await fetch(url, { method: "HEAD" })).ok) continue;
+    spaces.push(await app.w.eval(`import(${JSON.stringify(url)})`));
+  }
+  app.get = n => {
+    const ns = spaces.find(s => n in s);
+    if (!ns) throw new Error(`"${n}" is not exported by any module in src/`);
+    return ns[n];
+  };
+  app.name = "new"; return app;
+}
+
+const bodyHTML = app => {
+  const b = app.d.body.cloneNode(true);
+  b.querySelectorAll("script").forEach(s => s.remove());
+  return b.innerHTML;
+};
+const popupsFrom = (app, fn) => { app.w.__popups.length = 0; fn(); return app.w.__popups.map(p => p.html).join("\n<!--next window-->\n"); };
+const blobsFrom = async (app, fn) => { app.w.__blobs.length = 0; fn(); return Promise.all(app.w.__blobs.map(b => b.text())); };
+const bytes = async blob => Array.from(new Uint8Array(await blob.arrayBuffer())).join(",");
+const both = (L, N, fn) => [fn(L), fn(N)];
+
+async function run() {
+  section("Loading");
+  const L = await legacyApp(), N = await newApp();
+  check("legacy app loaded", !!L.get("openFile"));
+  check("new app loaded and its modules import", !!guard("new app modules", () => N.get("openFile")));
+  same("start-up page is identical (no file open)", bodyHTML(L), bodyHTML(N));
+
+  for (const fx of FIXTURES) {
+    const F = await import(`./test/fixtures/${fx}.js`);
+    section(fx);
+    for (const app of [L, N]) guard(`${app.name}: open ${fx}`, () => app.get("openFile")(clone(F.baseline), fx + ".json"));
+
+    same("rendered page after opening", ...both(L, N, bodyHTML));
+    same("colours", ...both(L, N, a => JSON.stringify(a.get("COLORS"))));
+    same("save payload (ignoring savedAt)", ...both(L, N, a => { const p = clone(a.get("docPayload")()); delete p.savedAt; return JSON.stringify(p); }));
+
+    // Planner: everything it returns, then the recorded numbers on the new app.
+    for (const k of Object.keys(F.scenarios)) {
+      const plan = a => guard(`${a.name}: plan ${k}`, () => {
+        const p = a.get("planBatch")(clone(F.scenarios[k]));
+        return { steps: p.steps, warn: p.warn, renames: p.renames, rows: [...p.rows].sort(),
+                 assignments: p.assignments, cards: a.get("cardsChangedBy")(p.assignments) };
+      });
+      const [pl, pn] = [plan(L), plan(N)];
+      same(`scenario ${k}: planner output (steps, warnings, seats, cards)`, JSON.stringify(pl), JSON.stringify(pn));
+      const want = EXPECTED[fx] && EXPECTED[fx][k];
+      if (want && pn) {
+        const got = [pn.steps.length, pn.cards, pn.warn.length];
+        check(`scenario ${k}: ${want[0]} moves, ${want[1]} cards, ${want[2]} warning(s), as recorded`,
+              got.join() === want.join(), `got ${got[0]} moves, ${got[1]} cards, ${got[2]} warning(s)`);
+      }
+    }
+
+    // Pew cards: the card data, then every Word file byte for byte.
+    const [dl, dn] = both(L, N, a => guard(`${a.name}: buildDocs`, () => a.get("buildDocs")()));
+    same("pew card data", JSON.stringify(dl), JSON.stringify(dn));
+    for (const name of Object.keys(dl || {})) {
+      const [bl, bn] = await Promise.all([bytes(L.get("docx")(dl[name])), bytes(N.get("docx")(dn[name]))]);
+      same(`pew card file: ${name}`, bl, bn);
+    }
+
+    same("alpha list", ...both(L, N, a => popupsFrom(a, () => a.get("alphaList")())));
+    same("printed map", ...both(L, N, a => popupsFrom(a, () => a.get("printMap")())));
+    const [cl, cn] = await Promise.all([L, N].map(a => blobsFrom(a, () => a.get("exportRosterCsv")())));
+    same("roster CSV export", cl.join(), cn.join());
+
+    // Dialogs, opened the same way in each.
+    for (const [label, fn, arg] of [["help", "showHelp", "main"], ["settings", "showSettings"],
+        ["versions", "showVersions"], ["history", "showHistory"], ["make changes", "showChanges"]]) {
+      same(`${label} window`, ...both(L, N, a => { guard(`${a.name}: ${fn}`, () => a.get(fn)(arg)); const h = bodyHTML(a); a.get("closeHelp")(); return h; }));
+    }
+
+    // Select an advisory by clicking it in the sidebar, as a person would, then edit it.
+    same("after clicking the first advisory", ...both(L, N, a => { a.d.querySelector(".adv").click(); return bodyHTML(a); }));
+    same("edit advisory window", ...both(L, N, a => { guard(`${a.name}: showEditAdvisory`, () => a.get("showEditAdvisory")()); const h = bodyHTML(a); a.get("closeHelp")(); return h; }));
+  }
+
+  const s = document.getElementById("summary");
+  s.textContent = fail ? `${fail} failed, ${pass} passed.` : `All ${pass} checks passed.`;
+  s.className = fail ? "fail" : "pass";
+  document.title = (fail ? "FAIL " : "PASS ") + "ASM tests";
+  window.__results = { pass, fail };
+}
+
+run().catch(e => {
+  section("Test page error");
+  check("the test page itself ran to the end", false, e.stack || String(e));
+  const s = document.getElementById("summary");
+  s.textContent = `Test page stopped: ${e.message}`; s.className = "fail";
+  window.__results = { pass, fail, error: String(e) };
+});
+</script>
+</body>
+</html>
