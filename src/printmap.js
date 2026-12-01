@@ -21,12 +21,12 @@ export function printMap(){
   const S_=14, GAP=2;                      // seat height on paper, and the gap between seats
   const COLORS=posterColors();             // light shades only, so every label is dark text
   const live=planVenues();
-  // Labels (Nick, 2026-12-01). Every label sits inside its own bar, centred. Runs of SHORT seats or
-  // fewer carry no name: they are joined, by a bridge in the advisory's colour, to the same
-  // advisory's run in the row above or below. Seats are made just wide enough that every longer run
-  // holds its full name and count; each label then grows to fill its bar, up to GROW times the base
-  // size. Each band of a room (wings, blocks, benches...) gets its own seat width.
-  const SHORT=2, BASE_FONT=8.5, GROW=1.5;
+  // Labels (Nick, 2026-12-01). Every label sits inside its own bar, centred, all at one size.
+  // Runs of SHORT seats or fewer carry no name: they are joined, by a bridge in the advisory's
+  // colour, to the same advisory's run in the row above or below. Seats are made just wide enough
+  // that every longer run holds its full name and count at that size, so the tightest 3-seat run
+  // sets it. Each band of a room (wings, blocks, benches...) gets its own seat width.
+  const SHORT=2, BASE_FONT=8.5;
   const labelOf=run=>posterName((advById(run.id)||{display:"?"}).display)+" "+run.n;
   const seatWidthFor=list=>{let w=14;      // never narrower than a square seat
     list.forEach(([id,a])=>a.rows.forEach(r=>runsOf(id,r).forEach(run=>{if(run.n<=SHORT)return;
@@ -64,8 +64,8 @@ export function printMap(){
           runsOf(id,nr).forEach(o=>{if(o.id!==run.id)return;
             const ot=leadOf(a,nr)+o.start, lo=Math.max(at,ot), hi=Math.min(at+run.n,ot+o.n);
             if(hi>lo&&(!join||o.n>join.n))join={dir:d,n:o.n,lo,hi,gap:d<0?(nr.gapAfter?12:2):(r.gapAfter?12:2)};});});
-        const fit=BASE_FONT*(w-6)/tw;
-        return {run,txt,w,at,join,size:join?0:Math.max(4,Math.min(BASE_FONT*GROW,fit))};
+        // A short run with no neighbour to join keeps its label, shrunk to fit (the exception).
+        return {run,txt,w,at,join,size:join||tw+6<=w?0:Math.max(4,BASE_FONT*(w-6)/tw)};
       });};
     // Blocks in the same column of bands with the same column set share a slot as wide as the widest
     // of them, and sit centred in it, so the wings line up over their blocks (Nick, 2026-12-01).
@@ -86,13 +86,16 @@ export function printMap(){
       body+=`<div class="band" style="--sw:${SW}px">`;
       inBand.forEach(([id,a])=>{
         const widest=Math.max.apply(null,a.rows.map(r=>r.seats)), colSeats=widest;
-        body+=`<div class="slot" style="width:${slotFor[sig(bn)][a.col||0]}px"><div class="block"><h4>${esc(a.name)}</h4>`;
+        // Every box in a column is as wide as the widest of them, so their edges line up (Nick's
+        // markup, 2026-12-01); the seats sit centred inside.
+        const slotW=slotFor[sig(bn)][a.col||0], seatsW=widest*(SW+GAP), colW=slotW-43;
+        body+=`<div class="block" style="width:${slotW}px"><h4>${esc(a.name)}</h4>`;
         a.rows.forEach((r,ri)=>{
           const lead=leadOf(a,r);
-          const colOff=0;
+          const colOff=(colW-seatsW)/2/(SW+GAP);   // in seats; .seats is centred in .seatcol by CSS
           const ps=placed(id,a,ri,SW);
           body+=`<div class="rw${r.gapAfter?" gapAfter":""}"><span class="rl">${esc(r.label)}</span>`;
-          body+=`<span class="seatcol" style="width:${colSeats*(SW+GAP)}px">`+
+          body+=`<span class="seatcol" style="width:${colW}px">`+
                 `<span class="seats" style="width:${widest*(SW+GAP)}px">`;
           if(lead)body+=`<span class="pad" style="width:${lead*(SW+GAP)-GAP}px"></span>`;
           for(let i=0;i<r.seats;i++){
@@ -117,7 +120,7 @@ export function printMap(){
           });
           body+='</span></div>';
         });
-        body+='</div></div>';
+        body+='</div>';
       });
       body+='</div>';
     });
@@ -156,8 +159,9 @@ export function printMap(){
   .run{position:absolute;top:0;height:var(--rh);line-height:var(--rh);font-size:${BASE_FONT}px;font-weight:700;
     text-align:center;white-space:nowrap;overflow:hidden;border:1px solid rgba(20,25,40,.5);
     border-radius:3px;box-sizing:border-box}
-  .bridge{position:absolute;z-index:1}
-  .slot{display:flex;justify-content:center;flex:0 0 auto}
+  .run{z-index:2}
+  .bridge{position:absolute;z-index:1}   /* under the bars: their borders still mark the row change */
+
   .run.chg{border:1.6px solid #b8002e;box-shadow:0 0 0 1px #fff}
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:#444;margin:12px 0 0}
   .lg i{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-2px;margin-right:4px}
@@ -165,7 +169,9 @@ export function printMap(){
   .lg i.chg{background:#fff;border:1.6px solid #b8002e}
   .noprint button,.noprint select{font:inherit;font-size:13px;padding:6px 12px;margin-right:8px;
     border-radius:7px;border:1px solid #c3c8d4;background:#fff;cursor:pointer}
-  .page{--rh:${S_}px;width:max-content;break-after:page;page-break-after:always}
+  /* flow-root: the page always contains its children's margins, so its measured height does not
+     change when the centring padding is added (a heading's top margin would otherwise leak out). */
+  .page{--rh:${S_}px;display:flow-root;width:max-content;break-after:page;page-break-after:always}
   .page:last-child{break-after:auto;page-break-after:auto}
   @media print{.noprint{display:none} body{padding:0}}`;
 
@@ -190,9 +196,11 @@ export function printMap(){
   function fitPages(v){
     var wh=SHEET[v], s=document.getElementById("pcss");
     s.textContent=s.textContent.replace(/@page\\{size:[^;]+;/,"@page{size:"+wh[0]+"in "+wh[1]+"in;");
-    var W=(wh[0]-2*MARGIN)*96*0.98, H=(wh[1]-2*MARGIN)*96*0.98, first=null;
+    // Slack: printing lays text out slightly differently from the screen, so leave room (the key
+    // was pushed onto its own page at 2%).
+    var W=(wh[0]-2*MARGIN)*96*0.97, H=(wh[1]-2*MARGIN)*96*0.94, first=null;
     document.querySelectorAll(".page").forEach(function(p,i){
-      p.style.zoom=1; p.style.marginLeft="0"; p.style.marginTop="0"; p.style.setProperty("--rh",BASE+"px");
+      p.style.zoom=1; p.style.marginLeft="0"; p.style.paddingTop="0"; p.style.setProperty("--rh",BASE+"px");
       var z;
       if(!first){
         z=Math.min(W/p.offsetWidth,H/p.offsetHeight);
@@ -206,7 +214,8 @@ export function printMap(){
         var fill=Math.min(W/p.offsetWidth,H/p.offsetHeight);
         z=Math.min(fill,first.z+PLAN_ROOM*(fill-first.z));
         p.style.marginLeft=Math.max(0,(W/z-p.offsetWidth)/2)+"px";
-        p.style.marginTop=Math.max(0,(H/z-p.offsetHeight)/2)+"px";
+        // Padding, not margin: a printer drops the top margin of a box that starts a new page.
+        p.style.paddingTop=Math.max(0,(H/z-p.offsetHeight)/2)+"px";
       }
       p.style.zoom=z;
     });
