@@ -65,6 +65,6 @@ longer exists (a row got shorter) is listed in a message, never silently dropped
 ## Catching changes she made but never sent
 
 She may change rooms in her year file and never click Save seat layout, so the default never
-hears about it. The app does not flag this yet (it is on the backlog, item 9). Until then, as
+hears about it. The app does not flag this yet (it is on the backlog, item 10). Until then, as
 part of your recurring check, ask her whether any room changes this term should become the
 default.

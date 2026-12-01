@@ -11,13 +11,27 @@ footprint, report and stop.
 No layout tagging is needed. An earlier design using named regions was rejected — it required
 hand-maintained data that would go stale.
 
-## 2. Hard planner constraints
+## 2. Printed map / poster: iterate with Nick (urgent, raised 2026-12-01)
+
+Needed sooner than everything below. It sits after the rotation rewrite only because that is the
+one correctness bug; if the poster is needed before the next rotation is run, swap 1 and 2. Nick
+decides.
+
+- **What to change is not settled yet.** Start by gathering it from Nick, ideally from a real
+  printout or the poster as it is used, then iterate in short rounds.
+- Code: `printMap` in `src/printmap.js` writes a whole page (its own CSS and a size selector) into
+  a new window. Related bullets already on the backlog: show the initial when surnames clash on
+  the printed map, and keep run capacities off it (item 6, Map view).
+- Tests: `test.html` compares the printed map with legacy's exactly. Each deliberate change needs a
+  recorded exception there, with the reason (as for item 9).
+
+## 3. Hard planner constraints
 
 - No advisory left as a singleton in a row on its own.
 - At most two distinct advisories per row, except John Barry Hall.
 - If unsatisfiable, report failure. Manual fixing is acceptable to the user.
 
-## 3. Versions
+## 4. Versions
 
 - Year moves to the file level; `term` becomes Fall / Winter / Spring plus `detail`.
 - **Edit** a version's term and detail after the fact.
@@ -25,7 +39,7 @@ hand-maintained data that would go stale.
   the checkpoint — snapshots are full, so A → C still reads cleanly.
 - Saving a new version from an older point is allowed; it appends. No version tree needed.
 
-## 4. Advisory list
+## 5. Advisory list
 
 - Filter **"all incomplete"** — anything over or under target, excluding reserved blocks
   (no target).
@@ -39,7 +53,7 @@ hand-maintained data that would go stale.
 - The filter dropdowns' chevron sits too close to the right edge. The selects use a custom
   border and padding but keep the native arrow; `padding-right` does not leave room for it.
 
-## 5. Map view
+## 6. Map view
 
 - Show the initial when two advisories share a surname ("K. Alvarez", not "Alvarez").
   Applies to the working map **and** the printed map.
@@ -48,19 +62,19 @@ hand-maintained data that would go stale.
 - **Pillars**: fixed in the same place every term. Model as a blocked seat type in the layout,
   not a pseudo-advisory, so they never reach cards or counts. Most short rows are pillars.
 
-## 6. Manual tools
+## 7. Manual tools
 
 - **Shift a collection of advisories upward** — e.g. all seniors move up a row to close a gap.
   Manual, used rarely, not a prominent button.
 
-## 7. Small
+## 8. Small
 
 - When a version is saved, the status line reads "107 moves applied and saved as the version
   …". Confirm that count is moves, not seats, and that it matches the plan's step list.
 
 - Typo: "Rotate the lowers: bring 14 advisorys into the chapel" → pluralize correctly.
 
-## 8. Wording and downloads (raised by Nick, 2026-12-01)
+## 9. Wording and downloads (raised by Nick, 2026-12-01)
 
 These change output on purpose, so `test.html` must stop expecting legacy's output for the
 affected piece. Record each exception in the test page, with the reason.
@@ -79,7 +93,7 @@ affected piece. Record each exception in the test page, with the reason.
   `src/cards.js` already has a ZIP writer (`zip`, used to build each .docx). Keep the "changed
   cards only" option, naming the ZIP to match.
 
-## 9. Default layout: notice when a year file's rooms differ (raised by Nick, 2026-12-01)
+## 10. Default layout: notice when a year file's rooms differ (raised by Nick, 2026-12-01)
 
 Depends on migration step 2b (the default layout comes from `data/ASM_seat_layout.json`).
 
