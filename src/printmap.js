@@ -1,6 +1,6 @@
 // The printable poster map.
 import {run} from "./cards.js";
-import {BRAND, GRADE_LABEL, gradeKey, posterColors} from "./colors.js";
+import {BRAND, GRADE_LABEL, gradeKey, hexToHsl, hslToHex, posterColors} from "./colors.js";
 import {isChair, planVenues, runsOf, seatsInPlan, venuePlan} from "./layout.js";
 import {S} from "./state.js";
 import {advById, esc, key, labelName} from "./util.js";
@@ -21,10 +21,11 @@ export function printMap(){
   const live=planVenues();
   // Labels and joins (Nick, 2026-12-01). An advisory's bars in neighbouring rows of the same block
   // that share seats are joined, by bridges in its colour, into one group. In each group the biggest
-  // bar (most seats; the higher row on a tie) shows the full name and count; the others show the
-  // last-name initial and their own count ("U. 2"). An unjoined bar shows its full name; one of SHORT
-  // seats or fewer that cannot fit it is the exception, shrunk to fit. Every other label is one
-  // size, centred. Each band of a room (wings, blocks, benches...) gets its own seat width, just wide
+  // bar (most seats; the higher row on a tie) shows the full name and count; what the others show
+  // depends on the version (VERSIONS below). Seat widths are sized as if they showed an initial and
+  // their own count ("U. 2"), as the first agreed version did, so the layout is unchanged.
+  // An unjoined bar shows its full name; one of SHORT seats or fewer that cannot fit it is the
+  // exception, shrunk to fit. Every other label is one size, centred. Each band of a room (wings, blocks, benches...) gets its own seat width, just wide
   // enough for its labels.
   const SHORT=2, BASE_FONT=8.5;
   // The poster never trims a name (shortName cuts to 9 letters): the surname, with the initial
@@ -66,16 +67,20 @@ export function printMap(){
     legend+=`<span class="lg"><i style="background:${BRAND[k]}"></i>${esc(GRADE_LABEL[k])}</span>`;});
   if(diffOn)legend+=`<span class="lg"><i class="chg"></i>changed since ${esc(compareDoc.name)}</span>`;
 
-  // Four versions in one output, so Nick's colleague can compare them from a single PDF (Nick,
-  // 2026-12-01). All four use version 1's layout and seat widths, so they line up page for page and
-  // the label size is the agreed one; text that does not fit its bar shrinks to fit.
+  // Three versions in one output, so Nick's colleague can compare them from a single PDF, with no
+  // caption on the page (Nick, 2026-12-01; the earlier "initial elsewhere" version was dropped):
+  // 1 no joins, name on every bar; 2 joined, name on every bar, bars without borders; 3 joined, name
+  // on the biggest bar and count elsewhere. All share one layout and seat widths, so they line up
+  // page for page; text that does not fit its bar shrinks to fit.
   const VERSIONS=[
-    {n:1,bridges:true, rest:"initial",note:"joined rows; name on the biggest bar, initial elsewhere"},
-    {n:2,bridges:true, rest:"count",  note:"joined rows; name on the biggest bar, count elsewhere"},
-    {n:3,bridges:true, rest:"name",   note:"joined rows; name on every bar"},
-    {n:4,bridges:false,rest:"name",   note:"no joins; name on every bar"}];
-  const textFor=(x,ver)=>x.full||ver.rest==="initial"?x.txt:
-    ver.rest==="count"?String(x.run.n):nameOf(x.run.id)+" "+x.run.n;
+    {n:1,bridges:false,rest:"name", borders:true},
+    {n:2,bridges:true, rest:"name", borders:false},
+    {n:3,bridges:true, rest:"count",borders:true}];
+  const textFor=(x,ver)=>x.full?x.txt:ver.rest==="count"?String(x.run.n):nameOf(x.run.id)+" "+x.run.n;
+  // Bridges are a notably lighter shade of their bar's colour (Nick, 2026-12-01): same hue, lightness
+  // moved BRIDGE_LIGHTEN of the way to white.
+  const BRIDGE_LIGHTEN=0.55;
+  const bridgeColor=hex=>{const [h,s,l]=hexToHsl(hex);return hslToHex(h,s,l+(1-l)*BRIDGE_LIGHTEN);};
   const sectionFor=(v,ver)=>{
     let body='';
     body+=`<section><h3>${esc(v.name)}</h3><div class="stageBar">STAGE / FRONT</div>`;
@@ -128,11 +133,11 @@ export function printMap(){
             const left=(colOff+lead+x.run.start)*(SW+GAP);
             body+=`<span class="run${x.full?"":" abbr"}${changedIds.has(x.run.id)?" chg":""}" style="left:${left}px;width:${x.w}px;`+
                   `background:${c.bg};color:${c.fg}${x.size?";font-size:"+x.size.toFixed(1)+"px":""}">${esc(x.txt)}</span>`;
-            // The bridge: the advisory's colour across the gap to the row above, over the seats the
-            // two bars share. It sits under the bars, so their borders still mark the row change.
+            // The bridge: a lighter shade of the advisory's colour across the gap to the row above, over
+            // the seats the two bars share. It sits under the bars.
             if(x.up&&ver.bridges){const j=x.up;
               body+=`<span class="bridge" style="left:${(colOff+j.lo)*(SW+GAP)}px;width:${(j.hi-j.lo)*(SW+GAP)-GAP}px;`+
-                    `top:${-j.gap-1}px;height:${j.gap+2}px;background:${c.bg}"></span>`;}
+                    `top:${-j.gap-1}px;height:${j.gap+2}px;background:${bridgeColor(c.bg)}"></span>`;}
           });
           body+='</span></div>';
         });
@@ -148,9 +153,9 @@ export function printMap(){
   // that version's scale; see fitPages below.
   const rooms=[...live.filter(v=>venuePlan(v)==="shared"),...live.filter(v=>venuePlan(v)!=="shared")];
   const pagesHtml=VERSIONS.map(ver=>rooms.map((v,i)=>
-    `<div class="page" data-version="${ver.n}"${i===0?' data-lead="1"':''}>${sectionFor(v,ver)}`+
-    `<div class="foot">${i===0?`<div class="legend">${legend}</div>`:''}`+
-    `<div class="ver">Version ${ver.n} of ${VERSIONS.length}: ${esc(ver.note)}</div></div></div>`).join('')).join('');
+    `<div class="page${ver.borders?"":" noborder"}" data-version="${ver.n}"${i===0?' data-lead="1"':''}>`+
+    sectionFor(v,ver)+(i===0?`<div class="foot"><div class="legend">${legend}</div></div>`:"")+
+    `</div>`).join('')).join('');
 
   const css=`@page{size:letter landscape;margin:.35in}
   body{font:11px/1.25 Arial,Helvetica,sans-serif;color:#111;margin:0;padding:14px 16px;background:#fff;
@@ -180,12 +185,12 @@ export function printMap(){
     text-align:center;white-space:nowrap;overflow:hidden;border:1px solid rgba(20,25,40,.5);
     border-radius:3px;box-sizing:border-box}
   .run{z-index:2}
-  .bridge{position:absolute;z-index:1}   /* under the bars: their borders still mark the row change */
+  .bridge{position:absolute;z-index:1}   /* under the bars */
+  .noborder .run:not(.chg){border:none}  /* colour only; a changed bar keeps its red outline */
 
   .run.chg{border:1.6px solid #b8002e;box-shadow:0 0 0 1px #fff}
   .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin:12px 0 0}
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:#444}
-  .ver{font-size:9.5px;color:#666;margin-left:auto}
   .lg i{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-2px;margin-right:4px}
   .lg i.dot{background-image:radial-gradient(rgba(10,20,40,.4) 1px,transparent 1.2px);background-size:5px 5px}
   .lg i.chg{background:#fff;border:1.6px solid #b8002e}
