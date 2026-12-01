@@ -20,12 +20,12 @@ Do before anything else below. Decisions settled with Nick the same day:
   advisories or has an advisory with a single seat in it. (Rule: at least two people per
   advisory per row, at most two advisories per row; see item 4, Hard planner constraints.)
 
-### Poster: four versions for the colleague to choose from (Nick, 2026-12-01)
+### Poster: five versions for the colleague to choose from (Nick, 2026-12-01)
 
-The poster output currently holds **four versions** (3 pages each, captioned), so one PDF goes to
+The poster output currently holds **five versions** (3 pages each, captioned), so one PDF goes to
 the colleague and she picks: 1 joined rows, full name on the biggest bar and initial + count
 elsewhere; 2 the same with count only; 3 joined rows, full name on every bar; 4 no joins, full
-name on every bar. All four share version 1's layout. **Once she chooses, drop the other three**
+name on every bar; 5 as 1, but each joined group outlined as one shape (L-shapes). All five share version 1's layout. **Once she chooses, drop the others**
 (`VERSIONS` in `src/printmap.js`, and `versionChecks` in `test.html`).
 
 ## 1. Printed map / poster: iterate with Nick (urgent, raised 2026-12-01)
