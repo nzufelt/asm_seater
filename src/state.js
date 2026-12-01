@@ -1,4 +1,7 @@
 // The document (S), shared UI state with setters, undo/redo, autosave, opening and saving files.
+// The default rooms for a new document. The single source of truth; see
+// docs/for-nick/changing-default-seats.md.
+import DEFAULT_LAYOUT from "../data/ASM_seat_layout.json" with { type: "json" };
 import {assignColors} from "./colors.js";
 import {renderMap, updateStatus} from "./seatmap.js";
 import {renderSelCard, renderSide, sortAdv} from "./sidebar.js";
@@ -38,7 +41,8 @@ export const canWriteFiles = (()=>{try{return typeof window.showSaveFilePicker==
 export function bundled(id){try{return JSON.parse(document.getElementById(id).textContent);}catch(e){return null;}}
 
 export function freshState(){
-  const v=bundled("venue-default")||{venues:[],areas:{}};
+  // A copy, as the old bundled() parse gave: editing a new document must not edit the default.
+  const v=JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
   const r=bundled("roster-default")||{advisories:[],assignments:{}};
   return {version:2,title:v.title||"ASM Seating",
     venues:v.venues||[],areas:v.areas||{},docColors:v.docColors||{},docColorNames:v.docColorNames||{},

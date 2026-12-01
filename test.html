@@ -139,7 +139,18 @@ async function run() {
   const L = await legacyApp(), N = await newApp();
   check("legacy app loaded", !!L.get("openFile"));
   check("new app loaded and its modules import", !!guard("new app modules", () => N.get("openFile")));
-  same("start-up page is identical (no file open)", bodyHTML(L), bodyHTML(N));
+  // Default layout (migration step 2b): the new app reads data/ASM_seat_layout.json; legacy keeps
+  // its own frozen copy. Compare start-up pages only while the two layouts still agree.
+  const roomsOf = x => JSON.stringify({ title: x.title, venues: x.venues, areas: x.areas,
+                                        docColors: x.docColors, docColorNames: x.docColorNames });
+  const dataLayout = await (await fetch("data/ASM_seat_layout.json", { cache: "no-store" })).json();
+  const legacyLayout = JSON.parse(L.d.getElementById("venue-default").textContent);
+  same("a new document's rooms come from data/ASM_seat_layout.json", roomsOf(dataLayout), roomsOf(N.get("S")));
+  if (roomsOf(dataLayout) === roomsOf(legacyLayout)) {
+    same("start-up page is identical (no file open)", bodyHTML(L), bodyHTML(N));
+  } else {
+    check("start-up page not compared: the default layout has changed since legacy, as intended", true);
+  }
   const legacyHelp = L.d.getElementById("help-text").textContent;
   same("help text is identical to legacy's", legacyHelp, guard("new: HELP", () => N.get("HELP")) || "");
 
