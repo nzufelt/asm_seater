@@ -1,5 +1,6 @@
 // Entry point. Load-time statements from legacy, in their original order, ending with boot().
 import {assignColors, BRAND, BRAND_NAME, colorFor, COLORS, GRADE_LABEL, gradeKey, inkFor} from "./colors.js";
+import {areaInPlan, isChair, planHasAlternate, planLabel, planVenues, rowOf, runsOf, seatNote, seatsInPlan, sharedSeats, venuePlan} from "./layout.js";
 import {activePlan, armed, boot, chooseFolder, commit, curVenue, dirName, dirty, mode, openDoc, openFile, paintChrome, redo, reqs, resetBlank, S, saveAsDoc, saveDoc, saveVenue, sel, setActivePlan, setArmed, setCurVenue, setDirHandle, setDirName, setFileHandle, setMode, setReqs, setSel, setShowLabels, setSZ, showHistory, showLabels, SZ, undo} from "./state.js";
 import {advById, dl, esc, gradeCmp, gradesOf, key, plural, slug} from "./util.js";
 
@@ -8,35 +9,6 @@ let painting=false;
 let eraseMode=false;
 let compareDoc=null;
 let alphaWin=null;
-function venuePlan(v){return v.plan||"shared";}
-function planVenues(p){return S.venues.filter(v=>venuePlan(v)==="shared"||venuePlan(v)===(p||activePlan));}
-function planHasAlternate(){return S.venues.some(v=>venuePlan(v)==="B");}
-function areaInPlan(id,p){
-  const a=S.areas[id];if(!a)return false;
-  const v=S.venues.find(x=>x.id===a.group);
-  const pl=v?venuePlan(v):"shared";
-  return pl==="shared"||pl===(p||activePlan);
-}
-function seatsInPlan(id,p){
-  let n=0;
-  for(const k in S.assignments)
-    if(S.assignments[k]===id&&areaInPlan(k.split("|")[0],p))n++;
-  return n;
-}
-function sharedSeats(id){
-  let n=0;
-  for(const k in S.assignments){
-    if(S.assignments[k]!==id)continue;
-    const a=S.areas[k.split("|")[0]];if(!a)continue;
-    const v=S.venues.find(x=>x.id===a.group);
-    if(!v||venuePlan(v)==="shared")n++;
-  }
-  return n;
-}
-function planLabel(p){
-  const v=S.venues.find(x=>venuePlan(x)===(p||activePlan));
-  return v?v.name:(p||activePlan);
-}
 const LS_THEME="asm-theme";
 function applyTheme(t){
   if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);
@@ -45,27 +17,6 @@ function applyTheme(t){
 }
 function currentTheme(){try{return localStorage.getItem(LS_THEME)||"system";}catch(e){return "system";}}
 applyTheme(currentTheme());
-
-/* ============================ rows & runs ============================ */
-function rowOf(areaId,label){const a=S.areas[areaId];return a&&a.rows.find(r=>String(r.label)===String(label));}
-function isChair(row,i){return Array.isArray(row.chairs)&&row.chairs.indexOf(i)>=0;}
-function rowHasChairs(row){return Array.isArray(row.chairs)&&row.chairs.length>0;}
-function runsOf(areaId,row){
-  const out=[];let cur=null;
-  for(let i=0;i<row.seats;i++){
-    const o=S.assignments[key(areaId,row.label,i)]||null;
-    if(cur&&cur.id===o){cur.n++;cur.end=i;if(isChair(row,i))cur.chairs++;}
-    else{cur={id:o,n:1,start:i,end:i,chairs:isChair(row,i)?1:0};out.push(cur);}
-  }
-  return out.filter(r=>r.id);
-}
-function seatNote(row,run){
-  if(!rowHasChairs(row))return "";
-  const pew=run.n-run.chairs;
-  if(run.chairs===0)return "(pew)";
-  if(pew===0)return run.chairs===1?"(chair)":"(chairs)";
-  return "("+pew+" pew + "+run.chairs+(run.chairs===1?" chair)":" chairs)");
-}
 
 /* ============================ sidebar ============================ */
 function pendingFromReqs(){
@@ -1963,20 +1914,19 @@ boot();
 
 // Test access only (test.html). Shrinks as code moves into its own modules.
 export {
-  painting, eraseMode, compareDoc, alphaWin, venuePlan, planVenues, planHasAlternate, areaInPlan,
-  seatsInPlan, sharedSeats, planLabel, LS_THEME, applyTheme, currentTheme, rowOf, isChair,
-  rowHasChairs, runsOf, seatNote, pendingFromReqs, renderSide, venueAreas, MODEHELP, renderMap,
-  blockEl, mk, addRunLabels, shortName, changeSeats, removeSeatAt, toggleChair, strokeSet,
-  strokeCleared, strokeWho, pendingSelect, paint, updateStatus, status, LS_JUMP, jumpEnabled,
-  setJump, venueOfAdvisory, renderSelCard, updateWire, focusSelection, parseCSV, importRoster, sortAdv,
-  csvTemplate, initialOf, csvCell, exportRosterCsv, lastName, alphaList, showCompare, printMap,
-  CRCT, crc32, zip, run, para, BRK, PALETTE, docColor,
-  cardXml, docx, numish, buildDocs, docsForState, cardFingerprint, changedCards, exportCards,
-  setCompare, clearCompare, paintCompareChip, rowsFor, diffFor, diffSummary, TERMS, yearOptions,
-  termPicker, newId, docSnap, chapelLowerIds, addChangeSet, revertToSet, showVersions, runsIn,
-  eachRow, sizesIn, rowsTouchedKey, cardWeight, weighOf, boundaryEdges, rowsOfAdvisory, freeEndSeat,
-  emptyNextTo, gradeOfId, findChain, applyChain, applyCycle, findCycle, reqText, planBatch,
-  cardsChangedBy, nextLowerThird, showChanges, advSelect, formFor, renderReqList, pendingPlan, runPlan,
-  field, input, seatCountOf, GRADE_BOXES, gradePicker, showEditAdvisory, ctl, helpBtn,
-  segmented, showSettings, showHelp, closeHelp, dt, renderAll
+  painting, eraseMode, compareDoc, alphaWin, LS_THEME, applyTheme, currentTheme, pendingFromReqs,
+  renderSide, venueAreas, MODEHELP, renderMap, blockEl, mk, addRunLabels, shortName,
+  changeSeats, removeSeatAt, toggleChair, strokeSet, strokeCleared, strokeWho, pendingSelect, paint,
+  updateStatus, status, LS_JUMP, jumpEnabled, setJump, venueOfAdvisory, renderSelCard, updateWire,
+  focusSelection, parseCSV, importRoster, sortAdv, csvTemplate, initialOf, csvCell, exportRosterCsv,
+  lastName, alphaList, showCompare, printMap, CRCT, crc32, zip, run,
+  para, BRK, PALETTE, docColor, cardXml, docx, numish, buildDocs,
+  docsForState, cardFingerprint, changedCards, exportCards, setCompare, clearCompare, paintCompareChip, rowsFor,
+  diffFor, diffSummary, TERMS, yearOptions, termPicker, newId, docSnap, chapelLowerIds,
+  addChangeSet, revertToSet, showVersions, runsIn, eachRow, sizesIn, rowsTouchedKey, cardWeight,
+  weighOf, boundaryEdges, rowsOfAdvisory, freeEndSeat, emptyNextTo, gradeOfId, findChain, applyChain,
+  applyCycle, findCycle, reqText, planBatch, cardsChangedBy, nextLowerThird, showChanges, advSelect,
+  formFor, renderReqList, pendingPlan, runPlan, field, input, seatCountOf, GRADE_BOXES,
+  gradePicker, showEditAdvisory, ctl, helpBtn, segmented, showSettings, showHelp, closeHelp,
+  dt, renderAll
 };

@@ -1,5 +1,5 @@
 // Grade palette and shade assignment, so neighbouring advisories never share a colour.
-import {runsOf} from "./main.js";
+import {runsOf} from "./layout.js";
 import {S} from "./state.js";
 import {gradesOf, key} from "./util.js";
 
