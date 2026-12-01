@@ -1,47 +1,129 @@
 # Migration plan
 
 **Audience: Claude Code.** This is the work to do in the repo, not instructions for Nick.
-Steps 1–3 change no behavior; resist the urge to fix anything while moving.
+Steps 1, 2 and 3 change no behavior; resist the urge to fix anything while moving. Step 2b is
+the one deliberate behavior change, approved by Nick, and lands as its own commit.
 
 Delete this file once the split and deploy are done and confirmed.
 
 ## 1. Repo
 
 ```
-asm-seating/
-  index.html            # shell: markup, <link>, <script type="module">
+asm_seater/
+  index.html            # shell: markup, <link>, <script type="module" src="src/main.js">
+  test.html             # legacy-vs-new comparison page (see step 2)
   src/
-    state.js            # S, undo/redo, autosave, file open/save
+    main.js             # boot() and button wiring; the only module with top-level side effects
+    util.js             # small shared helpers: esc, plural, slug, id lookups
+    state.js            # S, shared UI state + setters, undo/redo, autosave, file open/save
     layout.js           # areas, rows, regions, column widths
     seatmap.js          # the working map, painting, selection
-    sidebar.js          # advisory list, filters, selection card
+    sidebar.js          # advisory list, filters, selection card, roster CSV
     planner.js          # requests, boundary graph, chains, cycles, rotation
-    versions.js         # change sets, compare
+    versions.js         # change sets, compare, term pickers
     cards.js            # ZIP + WordprocessingML pew cards
     alphalist.js        # printable index
     printmap.js         # poster map
     colors.js           # grade palette, shade assignment
-    ui.js               # modals, settings, help
+    ui.js               # modals, settings, advisory editor, make-changes window
+    help.js             # help text, one exported string
   styles/app.css
-  data/                 # layout + scenarios (no student names)
-  docs/                 # these files
-  legacy/index.html     # frozen reference
+  data/ASM_seat_layout.json   # the rooms; source of truth for defaults after step 2b
+  test/fixtures/        # synthetic documents + scenarios, made by tools/anonymize.html
+  tools/anonymize.html  # builds those fixtures from real files, locally, offline
+  docs/for-claude/      # these files
+  docs/for-nick/        # owner guides
+  legacy/index.html     # frozen reference; never edited
 ```
+
+`main.js` and `util.js` are additions to the original list: start-up and wiring need a home
+that is not an unrelated module, and the helpers are used by nearly every module. Where a
+legacy section has no obvious owner above, it goes to the module named in the comment.
 
 The help text is long prose and currently lives inline. Move it to `src/help.js` as a single
 exported string so it can be edited without touching logic.
 
+### Shared mutable state
+
+Legacy is one classic script, so any section can reassign any top-level variable. An ES module
+can only reassign its own bindings; importers get a live, read-only view. So:
+
+- A variable assigned in only one area **moves with that area** as a module-level `let`.
+  Other modules import it and read it as before.
+- A variable assigned from several areas (about a dozen: `S`, `sel`, `mode`, `curVenue`,
+  `armed`, `fileName`, `fileHandle`, `compareDoc`, `dirty`, `SZ`, `showLabels`, `dirHandle`,
+  `dirName`, `activePlan`, …) **lives in `state.js` with a setter**: `sel = x` becomes
+  `setSel(x)`. Reads are unchanged, so the diff stays small and reviewable.
+- Watch for locals that shadow a global (e.g. `const dirty = new Set()` inside `planBatch`).
+  Those stay as they are.
+
+Circular imports are fine: everything is function declarations, which are hoisted. Only
+`main.js` runs code at load time, and it is imported last.
+
+### Strict mode
+
+Modules are always strict; the legacy script is not. Before moving anything, run a scratch copy
+of legacy with `"use strict"` against both fixtures and the UI, and fix only what that surfaces
+(typically an assignment to an undeclared variable). Each fix is its own commit, stated as such.
+
+### Embedded data
+
+The built-in layout and empty roster are `<script type="application/json">` blocks in the
+markup. During the split they stay in `index.html` exactly as they are. Step 2b replaces the
+layout block.
+
 ## 2. Split, change nothing, and build the test page
 
-Add `test.html` at the repo root: a plain page that imports the modules, runs the planner
-against synthetic fixtures, and prints pass/fail to the screen. **No Node, no npm, no build
-step, no package.json.** The owner does not run a toolchain and GitHub Pages serves these
-files unchanged. Anything requiring a build breaks both.
+**No Node, no npm, no build step, no package.json.** The owner does not run a toolchain and
+GitHub Pages serves these files unchanged. Anything requiring a build breaks both.
 
-Move code as-is. After each module, load the page and confirm it still works. The frozen
-`legacy/index.html` is the oracle: same data in, same cards and alpha list out.
+Order of work, one commit each:
 
-Verify against the numbers in `docs/for-claude/planner.md` before continuing.
+1. Strict-mode probe (above). No commit unless it finds something.
+2. Shell: `index.html` (markup only), `styles/app.css`, and the whole legacy script moved
+   **as-is** into `src/main.js` as one module. Proves module loading and strict mode first.
+3. `test.html`, built now while the split is trivial. It must pass 100% at this point; if it
+   does not, the test is wrong.
+4. Peel modules off one area at a time, leaves first: help, util, colors, layout, cards,
+   alphalist, printmap, planner, versions, state, sidebar, seatmap, ui. After each: `test.html`
+   all green, the app loads with no console errors, commit.
+5. Hands-on check in a browser for what `test.html` cannot reach: painting by drag, undo/redo,
+   versions, settings, theme.
+6. Report and stop. No backlog work until Nick confirms the split is clean.
+
+### `test.html`
+
+A plain page. It loads `legacy/index.html` and the new `index.html` in two hidden same-origin
+iframes, opens the same fixture in each with the app's own `openFile`, and compares outputs
+**exactly**. In the new app it reaches the modules with a dynamic `import()` run inside the
+iframe, so it tests the real instances the app is using, with no test hooks in app code.
+
+For each fixture in `test/fixtures/` (v1 and v2):
+
+- **Planner**, scenarios A, B, C: step text, warnings, resulting assignments, cards changed.
+- **Known-good numbers** from `docs/for-claude/planner.md`: v1 against the documented real-run
+  answers, v2 against its recorded baseline.
+- **Pew cards**: `buildDocs()` output and the generated WordprocessingML.
+- **Alpha list and printed map**: the full HTML each writes (capture `window.open`).
+- **Rendered map and sidebar**: `innerHTML` after load.
+- **Colors, roster CSV export, save payload** (ignoring `savedAt`).
+
+Each check prints pass/fail. Autosave writes to `sessionStorage`, which is per tab, so running
+the tests cannot overwrite seating open in another tab.
+
+## 2b. Read the default layout from `data/ASM_seat_layout.json`
+
+The one deliberate behavior change, after the split is confirmed. Nick wants a single file he
+can update when the default rooms change (see `docs/for-nick/changing-default-seats.md`).
+
+- Import it as a JSON module: `import layout from "../data/ASM_seat_layout.json" with { type:
+  "json" }`. Keeps start-up synchronous; no `fetch`, no async boot.
+- Delete the embedded `venue-default` block from `index.html`.
+- Add a `test.html` check that a fresh document's layout equals the data file.
+- Year documents keep their own copy of the layout. This changes only what a **new** document
+  starts with; applying a new layout to an existing year is the existing layout-import path.
+- Update `docs/for-nick/changing-default-seats.md`: remove the stub banner, fill in what was
+  confirmed.
 
 ## 3. Deploy to GitHub Pages
 
