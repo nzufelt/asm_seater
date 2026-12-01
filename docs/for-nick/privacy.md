@@ -40,12 +40,12 @@ rewriting history.
 These were checked by matching every real advisor surname against every file. Re-run that
 check before the first push, and again if anyone edits the help text.
 
-## Needed: synthetic fixtures
+## Synthetic fixtures (done)
 
-Regression tests want realistic data in the repo, and the real scenarios cannot go there.
-Generate a synthetic roster — same shape, same counts, same grade distribution, invented
-names — and rebuild the three scenarios against it. Then the repo has test data that proves
-the planner works without exposing anybody.
+Regression tests want realistic data in the repo, and the real scenarios cannot go there. So
+`tools/anonymize.html` turns the real year file and scenarios into synthetic copies (invented
+names; the same seats, counts, grades and alphabetical order) in `test/fixtures/`. Nick runs it
+locally; Claude only ever sees its output. `test.html` uses those copies.
 
 ## What happened before the first push (2026-12-01)
 
