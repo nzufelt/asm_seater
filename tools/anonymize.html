@@ -30,6 +30,11 @@
   .info::before { content:"·  "; color:var(--muted); }
   .headline { font-weight:bold; }
   #download { display:none; }
+  h3 { font-size:1em; margin:18px 0 4px; }
+  .warn-box { border-left:3px solid var(--warn); padding:4px 10px; }
+  .hit { border-top:1px solid var(--line); padding:8px 0; }
+  .hit pre { white-space:pre-wrap; word-break:break-word; margin:4px 0 0; font-size:13px; }
+  mark { background:var(--warn); color:var(--bg); padding:0 2px; border-radius:2px; }
 </style>
 </head>
 <body>
@@ -65,7 +70,8 @@ you choose here can be uploaded anywhere.</p>
 anything a push would publish: every file in every commit, and every commit message. First run
 <code>scripts/prepare-name-check.sh</code> in the repo; it writes
 <code>name-check/everything-published.txt</code>. Then choose your real files in 1 and 2 above,
-choose that text file here, and click Check. The result lists where matches are, never the words.</p>
+choose that text file here, and click Check. The result starts with a summary that is safe to
+share, then shows each matching line with the words highlighted, for you only.</p>
 <fieldset>
   <label>3. <code>name-check/everything-published.txt</code>
     <input type="file" id="publishedFile" accept=".txt,text/plain"></label>
@@ -523,8 +529,9 @@ const Anon = (() => {
   function realWords(doc, batches) { return realTokensOf(collect(doc, batches)); }
 
   // `text` is scripts/prepare-name-check.sh output: `git log -p` of every commit, with full commit
-  // messages. Returns where real words occur (commit, file, line of the text file, how many),
-  // never which words, so the result is safe to show and to share.
+  // messages. Returns each line holding a real word: where it is (commit, file, line of the text
+  // file), how many matches, and the line itself. The line can contain a real name, so it is only
+  // for the person running the check, on their own screen. Share publishedSummary() instead.
   function scanPublished(text, words) {
     const hits = []; let commit = "", file = "(commit message)", lines = 0;
     text.split("\n").forEach((line, i) => {
@@ -533,12 +540,43 @@ const Anon = (() => {
       if ((m = /^commit ([0-9a-f]{7,40})$/.exec(line))) { commit = m[1].slice(0, 7); file = "(commit message)"; return; }
       if ((m = /^diff --git a\/(.*) b\/(.*)$/.exec(line))) { file = m[2]; return; }
       const n = tokens(line).filter(t => words.has(t)).length;
-      if (n) hits.push({ commit, file, line: i + 1, n });
+      if (n) hits.push({ commit, file, line: i + 1, n, text: line.replace(/^[+\- ]/, "") });
     });
     return { hits, lines, commits: new Set(text.match(/^commit [0-9a-f]{7,40}$/gm) || []).size };
   }
 
-  return { anonymize, moduleText, scanLeaks, scenarioKey, parseName, tokens, cmp, realWords, scanPublished };
+  // The same line usually appears in several commits (code moved between files). One group per
+  // distinct line, with every place it appears.
+  function groupHits(hits) {
+    const by = new Map();
+    for (const h of hits) {
+      const k = h.text.trim();
+      if (!by.has(k)) by.set(k, { text: h.text, n: h.n, where: [] });
+      by.get(k).where.push(h);
+    }
+    return [...by.values()];
+  }
+
+  // Counts and file names only: never a line, never a word. Safe to paste to Claude.
+  function publishedSummary(r) {
+    const groups = groupHits(r.hits), files = new Map();
+    for (const h of r.hits) files.set(h.file, (files.get(h.file) || 0) + 1);
+    return [
+      `${r.hits.length} matching line(s); ${groups.length} distinct line(s) once repeats across commits are grouped.`,
+      `Checked ${r.lines} lines across ${r.commits} commits.`,
+      ...[...files].sort((a, b) => b[1] - a[1]).map(([f, n]) => `${f}: ${n} line(s)`),
+    ];
+  }
+
+  // A line as HTML with the real words marked, for the person running the check.
+  function markWords(line, words) {
+    const e = s => s.replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+    return line.split(/([a-zA-ZÀ-ɏ]+)/).map((part, i) =>
+      i % 2 && part.length >= 2 && words.has(part.toLowerCase()) ? "<mark>" + e(part) + "</mark>" : e(part)).join("");
+  }
+
+  return { anonymize, moduleText, scanLeaks, scenarioKey, parseName, tokens, cmp, realWords, scanPublished,
+           groupHits, publishedSummary, markWords };
 })();
 
 /* ============================================================
@@ -701,8 +739,14 @@ function selfTest() {
     sp.hits.length === 2 && sp.hits[0].file === "(commit message)" && sp.hits[1].file === "docs/notes.md" && sp.hits[1].line === 15,
     JSON.stringify(sp.hits));
   check("…and counts the commits it read", sp.commits === 2);
-  check("…its report carries locations only, never the word",
-    !/alvarez|okonkwo/i.test(JSON.stringify(sp)));
+  check("…its shareable summary carries counts and files only, never a word",
+    !/alvarez|okonkwo/i.test(Anon.publishedSummary(sp).join(" ")), Anon.publishedSummary(sp).join(" / "));
+  check("…the line itself is kept, for the person running the check", sp.hits[1].text === "Ask R. Alvarez about row 7.");
+  check("…and the real word is highlighted, nothing else",
+    Anon.markWords(sp.hits[1].text, realW) === "Ask R. <mark>Alvarez</mark> about row 7.", Anon.markWords(sp.hits[1].text, realW));
+  const moved = Anon.scanPublished(fake + "\ncommit 4444444dddddd\ndiff --git a/src/x.js b/src/x.js\n+Ask R. Alvarez about row 7.", realW);
+  check("…the same line in two commits is grouped once", Anon.groupHits(moved.hits).length === 2 &&
+    Anon.groupHits(moved.hits).find(g => g.where.length === 2));
   check("Real-name check finds nothing in clean text",
     Anon.scanPublished("commit 3333333cccccc\n+Rows 2–31, Left Aisle\n", realW).hits.length === 0);
   return T;
@@ -813,14 +857,25 @@ $("#check").onclick = async () => {
   const words = Anon.realWords(doc, batches);
   const r = Anon.scanPublished(await pub.text(), words);
   let h = '<h2>Real-name check</h2><ul class="report">';
-  if (!r.commits) h += li("bad headline", "That file has no commits in it. Choose name-check/everything-published.txt.");
-  else if (!r.hits.length) h += li("ok headline", "No real surname or id found in anything a push would publish.");
-  else h += li("bad headline", r.hits.length + " line(s) contain a word matching a real surname or id. Look at each location below before pushing.");
-  h += li("info", "Checked " + r.lines + " lines across " + r.commits + " commits, against " + words.size + " words from your files.");
-  h += li("info", "Room names in the layout (for example “Hall”, “Kemper”) can match a surname. Those hits are expected; check they are rooms, not people.");
-  r.hits.slice(0, 300).forEach(x => { h += li("warn", "commit " + x.commit + " · " + x.file + " · line " + x.line + " of the text file · " + x.n + " match(es)"); });
-  if (r.hits.length > 300) h += li("info", (r.hits.length - 300) + " more not shown.");
+  if (!r.commits) { show(h + li("bad headline", "That file has no commits in it. Choose name-check/everything-published.txt.") + "</ul>"); return; }
+  if (!r.hits.length) h += li("ok headline", "No real surname or id found in anything a push would publish.");
+  else h += li("bad headline", "Some lines contain a word matching a real surname or id. Check each one below before pushing.");
+  h += "</ul><h3>Summary, safe to share</h3><p class=\"muted\">Counts and file names only.</p><ul class=\"report\">";
+  Anon.publishedSummary(r).forEach(s => { h += li("info", s); });
   h += "</ul>";
+  if (r.hits.length) {
+    const groups = Anon.groupHits(r.hits);
+    h += '<h3>The lines: for your eyes only</h3>' +
+         '<p class="warn-box"><b>Do not paste this part anywhere.</b> It shows the matching words, highlighted. ' +
+         "For each line, decide: is the highlighted word a real person, or an ordinary word, room name or " +
+         "invented example that happens to match? Words in the room layout (for example “Hall”) are expected.</p>";
+    groups.forEach((g, i) => {
+      const places = g.where.map(x => x.commit + " " + x.file).filter((v, k, a) => a.indexOf(v) === k);
+      h += '<div class="hit"><div class="muted">' + (i + 1) + ". " + g.where.length + " time(s): " +
+           esc(places.slice(0, 6).join(", ")) + (places.length > 6 ? ", …" : "") + "</div>" +
+           "<pre>" + Anon.markWords(g.text.trim(), words) + "</pre></div>";
+    });
+  }
   show(h);
 };
 
