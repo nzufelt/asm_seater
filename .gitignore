@@ -19,3 +19,6 @@ ASM_20*.json
 
 # macOS
 .DS_Store
+
+# Output of scripts/prepare-name-check.sh (repo text gathered for the real-name check)
+/name-check/
