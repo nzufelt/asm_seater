@@ -60,6 +60,6 @@ How Nick likes to work, the privacy workflow, and what earlier sessions learned 
 
 `docs/README.md` indexes everything. Technical docs are in `docs/for-claude/` (domain-model,
 file-formats, planner, decisions, migration-plan, backlog, open-questions). Owner-facing guides
-are in `docs/for-nick/` (privacy, changing-default-seats); keep those in plain language, and
+are in `docs/for-nick/` (privacy, changing-default-seats, publishing, working-with-claude); keep those in plain language, and
 update them when a change alters what the owner does. Read what the task needs; do not load
 them all.

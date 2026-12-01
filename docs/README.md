@@ -8,6 +8,8 @@ Plain-language guides for the owner. No code knowledge assumed.
 
 - `privacy.md` — what may and may not go into the repository, and why.
 - `changing-default-seats.md` — how to change the room layout the app starts from.
+- `publishing.md` — the live site, what pushing does, and what to check before and after.
+- `working-with-claude.md` — how Nick likes to work with Claude Code; loaded every session.
 
 ## `for-claude/` — how the tool works, for whoever changes the code
 
