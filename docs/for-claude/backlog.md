@@ -79,6 +79,21 @@ affected piece. Record each exception in the test page, with the reason.
   `src/cards.js` already has a ZIP writer (`zip`, used to build each .docx). Keep the "changed
   cards only" option, naming the ZIP to match.
 
+## 9. Default layout: notice when a year file's rooms differ (raised by Nick, 2026-12-01)
+
+Depends on migration step 2b (the default layout comes from `data/ASM_seat_layout.json`).
+
+- **Settle the process with the colleague first.** She may simply edit rooms in her year file
+  (Edit seats) and never click "Save seat layout", so a lasting change would never reach the
+  default. Nick will check this as part of his recurring task for this work.
+- **Then build a notice in the app:** when the open document's rooms differ from the default
+  layout, say so, along the lines of "The seating layout in this file is different from the
+  default. If this should become the new default, update the default seat layout file." Compare
+  venues, areas (rows, seats, chairs, card anchors, printed seats) and aisle colours, not the
+  title. Wording and placement (header pill? Settings?) to agree with Nick; it should not nag on
+  every load for a deliberate one-term change.
+- Consider a direct "Save seat layout" link in the notice, so the hand-off is one click.
+
 ## Already built this session, verify it survives the split
 
 - Term and year pickers in the version windows.
