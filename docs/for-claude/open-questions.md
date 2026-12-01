@@ -31,6 +31,17 @@ case, and it is the oracle for verifying the split.
 Whether to unlock empty seats adjacent to the lower footprint during a rotation. See
 `docs/for-claude/planner.md`. Decide after seeing how often the strict version leaves a mess.
 
+## Light-only colours on the working map
+
+The printed poster uses only shades light enough for dark text (`posterColors` in
+`src/colors.js`); the working map on screen keeps the full range, with white text on dark shades.
+Nick confirmed (2026-12-01) keeping the screen as it is for now.
+
+**The trigger to revisit.** Nick asks for the screen to match the poster, or white-on-dark text is
+reported hard to read on screen. The change is one line (`assignColors` would use
+`lightShadesFor`), but `test.html` compares the working map's colours with legacy, so it would need
+a recorded exception.
+
 ## PG as a separate grade
 
 `12th/PG` is currently one value, giving seniors one alpha-list column. If the school ever
