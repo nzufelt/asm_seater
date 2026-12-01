@@ -146,6 +146,7 @@ export function printMap(){
   h3{font-size:14px;margin:16px 0 5px;color:#001D64;border-bottom:2px solid #001D64;padding-bottom:2px}
   h4{margin:0 0 4px;font-size:8.5px;letter-spacing:.8px;text-transform:uppercase;color:#888;font-weight:700}
   section{page-break-inside:avoid}
+  section+section{margin-top:28px}       /* breathing room between the chapel's two floors */
   .stageBar{background:#eef0f4;color:#6b7280;text-align:center;letter-spacing:3px;font-size:8px;
     font-weight:700;padding:4px;border-radius:4px;margin-bottom:8px}
   .band{display:flex;gap:22px;justify-content:center;align-items:flex-start;margin-bottom:12px}
@@ -158,17 +159,17 @@ export function printMap(){
   .rl{width:22px;text-align:right;font-size:8px;color:#888;flex:0 0 auto}
   .seats{display:flex;gap:${GAP}px;flex:0 0 auto}
   .pad{flex:0 0 auto}
-  .s{width:${SW}px;height:${S_}px;border-radius:2px;background:#e8ebf2;flex:0 0 auto}
+  .s{width:${SW}px;height:var(--rh);border-radius:2px;background:#e8ebf2;flex:0 0 auto}
   .s.ch{border-radius:50%}
   .s.em{background:#fff;border:1px dashed #ccd2e0}
   .s.d11{background-image:radial-gradient(rgba(10,20,40,.34) 1px,transparent 1.2px);background-size:5px 5px}
-  .runs{position:absolute;left:27px;top:0;height:${S_}px}
-  .run{position:absolute;top:0;height:${S_}px;line-height:${S_}px;font-size:8.5px;font-weight:700;
+  .runs{position:absolute;left:27px;top:0;height:var(--rh)}
+  .run{position:absolute;top:0;height:var(--rh);line-height:var(--rh);font-size:8.5px;font-weight:700;
     padding-left:2px;white-space:nowrap;overflow:hidden;border:1px solid rgba(20,25,40,.5);
     border-radius:3px;box-sizing:border-box}
   .run.chg{border:1.6px solid #b8002e;box-shadow:0 0 0 1px #fff}
   .gut{flex:0 0 auto}
-  .olab{position:absolute;top:0;height:${S_}px;line-height:${S_}px;font-size:8.5px;font-weight:700;
+  .olab{position:absolute;top:0;height:var(--rh);line-height:var(--rh);font-size:8.5px;font-weight:700;
     color:#10151f;white-space:nowrap}
   .olab.L{transform:translateX(-100%)}
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:#444;margin:0 0 6px}
@@ -177,7 +178,7 @@ export function printMap(){
   .lg i.chg{background:#fff;border:1.6px solid #b8002e}
   .noprint button,.noprint select{font:inherit;font-size:13px;padding:6px 12px;margin-right:8px;
     border-radius:7px;border:1px solid #c3c8d4;background:#fff;cursor:pointer}
-  .page{width:max-content;break-after:page;page-break-after:always}
+  .page{--rh:${S_}px;width:max-content;break-after:page;page-break-after:always}
   .page:last-child{break-after:auto;page-break-after:auto}
   @media print{.noprint{display:none} body{padding:0}}`;
 
@@ -194,16 +195,32 @@ export function printMap(){
   <div class="legend">${legend}</div>`:'')+vs.map(v=>sectionOf[v.id]).join('')+'</div>').join('')}
   </div>
   <script>
-  // Landscape sheet sizes in inches, and the page margin. Each page is zoomed to the largest size
-  // that fits both the width and the height of the sheet inside the margins.
-  var SHEET={letter:[11,8.5],tabloid:[17,11],poster:[36,24]}, MARGIN=.35;
+  // Landscape sheet sizes in inches, and the page margin.
+  // Page 1 (the chapel) is zoomed to the largest size that fits the sheet; if the width is what
+  // limits it, its rows are then made taller until it fills the height too (text size unchanged).
+  // Later pages (Kemper or John Barry Hall) use page 1's zoom and row height, so the smaller room
+  // is not stretched, centred on the sheet; they shrink only if they would not fit.
+  var SHEET={letter:[11,8.5],tabloid:[17,11],poster:[36,24]}, MARGIN=.35, BASE=14;
   function fitPages(v){
     var wh=SHEET[v], s=document.getElementById("pcss");
     s.textContent=s.textContent.replace(/@page\\{size:[^;]+;/,"@page{size:"+wh[0]+"in "+wh[1]+"in;");
-    var W=(wh[0]-2*MARGIN)*96, H=(wh[1]-2*MARGIN)*96;
-    document.querySelectorAll(".page").forEach(function(p){
-      p.style.zoom=1;
-      p.style.zoom=Math.min(W/p.offsetWidth,H/p.offsetHeight)*0.98;
+    var W=(wh[0]-2*MARGIN)*96*0.98, H=(wh[1]-2*MARGIN)*96*0.98, first=null;
+    document.querySelectorAll(".page").forEach(function(p,i){
+      p.style.zoom=1; p.style.marginLeft="0"; p.style.setProperty("--rh",BASE+"px");
+      var z;
+      if(!first){
+        z=Math.min(W/p.offsetWidth,H/p.offsetHeight);
+        var lo=BASE,hi=BASE*5;
+        for(var k=0;k<24;k++){var m=(lo+hi)/2;p.style.setProperty("--rh",m+"px");
+          if(p.offsetHeight*z<=H)lo=m;else hi=m;}
+        p.style.setProperty("--rh",lo+"px");
+        first={z:z,rh:lo};
+      }else{
+        p.style.setProperty("--rh",first.rh+"px");
+        z=Math.min(first.z,W/p.offsetWidth,H/p.offsetHeight);
+        p.style.marginLeft=Math.max(0,(W/z-p.offsetWidth)/2)+"px";
+      }
+      p.style.zoom=z;
     });
   }
   fitPages("poster");<\/script>

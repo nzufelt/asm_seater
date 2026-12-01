@@ -250,13 +250,18 @@ async function posterChecks(N, html) {
   const f = document.createElement("iframe"); f.style.cssText = "position:absolute;left:-10000px;width:1200px;height:800px";
   await new Promise(r => { f.onload = r; f.srcdoc = html; document.body.appendChild(f); });
   const W = (36 - 0.7) * 96, H = (24 - 0.7) * 96;
-  const fits = [...f.contentDocument.querySelectorAll(".page")].map(p => {
+  const pg = [...f.contentDocument.querySelectorAll(".page")].map(p => {
     const z = parseFloat(p.style.zoom), w = p.offsetWidth * z, h = p.offsetHeight * z;
-    return { fill: Math.max(w / W, h / H), over: w > W + 1 || h > H + 1 };
+    return { z: +z.toFixed(3), rh: parseFloat(p.style.getPropertyValue("--rh")), w: +(w / W).toFixed(3), h: +(h / H).toFixed(3),
+             left: +((parseFloat(p.style.marginLeft) || 0) * z / W).toFixed(3) };
   });
   f.remove();
-  check("poster: each page fills its 24×36 sheet (within 3%) without overflowing",
-    fits.length === 2 && fits.every(x => !x.over && x.fill > 0.97), JSON.stringify(fits));
+  const [c, k] = pg;
+  check("poster: the chapel page fills the sheet's height (zoom, then taller rows), without overflowing",
+    pg.length === 2 && c.h > 0.95 && c.h <= 1 && c.w <= 1 && c.rh >= 14, JSON.stringify(c));
+  check("poster: the plan room's page uses the chapel's scale and row height, centred, without overflowing",
+    k && k.rh === c.rh && k.z <= c.z && k.w <= 1 && k.h <= 1 && Math.abs(k.left * 2 + k.w - 0.98) < 0.02,
+    JSON.stringify(k));
 }
 
 // Clicks a person would make, done identically in both apps, comparing the page and the shared
