@@ -18,12 +18,17 @@ function textWidth(t){
   return measureCtx.measureText(t).width;
 }
 export function printMap(){
-  // Seats are wider than tall so more names fit inside their run. 20 wide balanced print size
-  // against names beside the row (on the synthetic fixtures, 16: zoom 1.95 / ~80 outside;
-  // 24: zoom 1.63 / ~38 outside). Nick chose wide seats; tune here.
-  const S_=14, SW=20, GAP=2;               // seat height and width on paper
+  const S_=14, GAP=2;                      // seat height on paper, and the gap between seats
   const COLORS=posterColors();             // light shades only, so every label is dark text
   const live=planVenues();
+  // Every label sits inside its own bar (Nick, 2026-12-01: no labels beside rows). Seats are made
+  // just wide enough that every run of 2 or more seats holds its full name and count; one-seat
+  // runs would need seats ~3x wider, so their text shrinks to fit instead.
+  const labelOf=run=>posterName((advById(run.id)||{display:"?"}).display)+" "+run.n;
+  let SW=14;                               // never narrower than a square seat
+  live.forEach(v=>Object.entries(S.areas).forEach(([id,a])=>{if(a.group!==v.id)return;
+    a.rows.forEach(r=>runsOf(id,r).forEach(run=>{if(run.n<2)return;
+      SW=Math.max(SW,Math.ceil((textWidth(labelOf(run))+6+GAP)/run.n-GAP));}));}));
   const diffOn=!!compareDoc;
   const changedIds=new Set();
   if(diffOn)S.advisories.forEach(a=>{const d=diffFor(a);if(d.state!=="same")changedIds.add(a.id);});
@@ -44,41 +49,18 @@ export function printMap(){
     const bandOf=a=>a[1].band||"blocks";
     const sig=bn=>areas.filter(a=>bandOf(a)===bn).map(a=>a[1].col||0)
       .sort((x,y)=>x-y).join(",");
-    // Labels: a run's full name and count, inside its coloured bar if it fits (measured in the
-    // poster's own font). Otherwise plain text just outside its row, on the side where the run has
-    // no neighbouring advisory; in seat order if two land on the same side.
-    const labelOf=run=>posterName((advById(run.id)||{display:"?"}).display)+" "+run.n;
-    const LAB_GAP=4;                                       // between seats and label, and labels
-    const placed=(id,r)=>{
-      const runs=runsOf(id,r);
-      return runs.map((run,j)=>{
-        const txt=labelOf(run), w=run.n*(SW+GAP)-GAP;
-        if(textWidth(txt)+6<=w)return {run,txt,w,side:""};
-        const freeL=j===0, freeR=j===runs.length-1;
-        const side=freeL&&!freeR?"L":freeR&&!freeL?"R":(run.start+run.n/2<=r.seats/2?"L":"R");
-        return {run,txt,w,side};
-      });
-    };
-    const leadOf=(a,r)=>{const pad=Math.max.apply(null,a.rows.map(x=>x.seats))-r.seats;
-      return a.align==="center"?Math.floor(pad/2):(a.align==="right"?pad:0);};
-    const outW=list=>list.reduce((t,x)=>t+Math.ceil(textWidth(x.txt))+LAB_GAP,0);
-    // How far labels stick out past the block's seat area, on each side (0 if they fit in the
-    // row's own empty space). Seat-area centring inside wider columns is ignored: this errs wide.
-    const gutterOf=(id,a,side)=>{const widest=Math.max.apply(null,a.rows.map(r=>r.seats));
-      return Math.max(0,...a.rows.map(r=>{const out=placed(id,r).filter(x=>x.side===side);
-        if(!out.length)return 0;
-        const lead=leadOf(a,r);
-        return side==="L"?outW(out)-lead*(SW+GAP)
-                        :(lead+r.seats)*(SW+GAP)-GAP+outW(out)-widest*(SW+GAP);}));};
-    // Seat widths and label gutters are shared by blocks in the same column of bands with the
-    // same column set, so columns stay aligned (decisions.md).
-    const widthsFor={}, gutL={}, gutR={};
+    // Each run's label, inside its bar; shrunk to fit if the bar is too short (one-seat runs).
+    const placed=(id,r)=>runsOf(id,r).map(run=>{
+      const txt=labelOf(run), w=run.n*(SW+GAP)-GAP, tw=textWidth(txt);
+      return {run,txt,w,size:tw+6<=w?0:Math.max(4,8.5*(w-6)/tw)};
+    });
+    // Seat widths are shared by blocks in the same column of bands with the same column set, so
+    // columns stay aligned (decisions.md).
+    const widthsFor={};
     [...new Set(areas.map(bandOf))].forEach(bn=>{
-      const s=sig(bn); if(!widthsFor[s]){widthsFor[s]={};gutL[s]={};gutR[s]={};}
+      const s=sig(bn); if(!widthsFor[s])widthsFor[s]={};
       areas.filter(a=>bandOf(a)===bn).forEach(([id,a])=>{const c=a.col||0;
-        widthsFor[s][c]=Math.max(widthsFor[s][c]||0,Math.max.apply(null,a.rows.map(r=>r.seats)));
-        gutL[s][c]=Math.max(gutL[s][c]||0,gutterOf(id,a,"L"));
-        gutR[s][c]=Math.max(gutR[s][c]||0,gutterOf(id,a,"R"));});
+        widthsFor[s][c]=Math.max(widthsFor[s][c]||0,Math.max.apply(null,a.rows.map(r=>r.seats)));});
     });
     const bands=[...new Set(areas.map(a=>a[1].band||"blocks"))];
     const order=["wings","blocks","back","backrow","benches"];
@@ -88,7 +70,6 @@ export function printMap(){
       areas.filter(a=>(a[1].band||"blocks")===bn).forEach(([id,a])=>{
         const widest=Math.max.apply(null,a.rows.map(r=>r.seats));
         const colSeats=(widthsFor[sig(bn)]||{})[a.col||0]||widest;
-        const gl=gutL[sig(bn)][a.col||0], gr=gutR[sig(bn)][a.col||0];
         body+=`<div class="block"><h4>${esc(a.name)}</h4>`;
         a.rows.forEach(r=>{
           const pad=widest-r.seats;
@@ -96,7 +77,6 @@ export function printMap(){
           const colOff=(colSeats-widest)/2;   // .seats is already centred inside .seatcol by CSS
           const ps=placed(id,r);
           body+=`<div class="rw${r.gapAfter?" gapAfter":""}"><span class="rl">${esc(r.label)}</span>`;
-          if(gl)body+=`<span class="gut" style="width:${gl}px"></span>`;
           body+=`<span class="seatcol" style="width:${colSeats*(SW+GAP)}px">`+
                 `<span class="seats" style="width:${widest*(SW+GAP)}px">`;
           if(lead)body+=`<span class="pad" style="width:${lead*(SW+GAP)-GAP}px"></span>`;
@@ -108,21 +88,12 @@ export function printMap(){
             body+=`<span class="${cls}" style="${owner?"background:"+c.bg:""}"></span>`;
           }
           body+='</span></span>';
-          if(gr)body+=`<span class="gut" style="width:${gr}px"></span>`;
-          body+=`<span class="runs" style="left:${27+(gl?gl+5:0)}px">`;
-          // Outside labels, outward from the row's first and last seat, in seat order.
-          let xl=(colOff+lead)*(SW+GAP)-LAB_GAP, xr=(colOff+lead+r.seats)*(SW+GAP)-GAP+LAB_GAP;
-          ps.filter(x=>x.side==="L").reverse().forEach(x=>{
-            body+=`<span class="olab L" style="left:${xl}px">${esc(x.txt)}</span>`;
-            xl-=Math.ceil(textWidth(x.txt))+LAB_GAP;});
-          ps.filter(x=>x.side==="R").forEach(x=>{
-            body+=`<span class="olab" style="left:${xr}px">${esc(x.txt)}</span>`;
-            xr+=Math.ceil(textWidth(x.txt))+LAB_GAP;});
+          body+=`<span class="runs">`;
           ps.forEach(x=>{
             const c=COLORS[x.run.id]||{bg:"#ccc",fg:"#111"};
             const left=(colOff+lead+x.run.start)*(SW+GAP);
             body+=`<span class="run${changedIds.has(x.run.id)?" chg":""}" style="left:${left}px;width:${x.w}px;`+
-                  `background:${c.bg};color:${c.fg}">${x.side?"":esc(x.txt)}</span>`;
+                  `background:${c.bg};color:${c.fg}${x.size?";font-size:"+x.size.toFixed(1)+"px":""}">${esc(x.txt)}</span>`;
           });
           body+='</span></div>';
         });
@@ -133,10 +104,10 @@ export function printMap(){
     body+='</section>';
     sectionOf[v.id]=body;
   });
-  // Page 1: the rooms every plan shares (the chapel). Page 2: the plan's own room (Kemper or
-  // John Barry Hall). Each page is scaled on its own to fill the sheet; see fitPages below.
-  const pageVenues=[live.filter(v=>venuePlan(v)==="shared"),live.filter(v=>venuePlan(v)!=="shared")]
-    .filter(p=>p.length);
+  // One room per page (Nick, 2026-12-01): the chapel main floor, the balcony, then the plan's own
+  // room (Kemper or John Barry Hall). Page 1 sets the scale; see fitPages below.
+  const pageVenues=[...live.filter(v=>venuePlan(v)==="shared"),...live.filter(v=>venuePlan(v)!=="shared")]
+    .map(v=>[v]);
 
   const css=`@page{size:letter landscape;margin:.35in}
   body{font:11px/1.25 Arial,Helvetica,sans-serif;color:#111;margin:0;padding:14px 16px;background:#fff;
@@ -145,7 +116,6 @@ export function printMap(){
   h3{font-size:14px;margin:16px 0 5px;color:#001D64;border-bottom:2px solid #001D64;padding-bottom:2px}
   h4{margin:0 0 4px;font-size:8.5px;letter-spacing:.8px;text-transform:uppercase;color:#888;font-weight:700}
   section{page-break-inside:avoid}
-  section+section{margin-top:28px}       /* breathing room between the chapel's two floors */
   .stageBar{background:#eef0f4;color:#6b7280;text-align:center;letter-spacing:3px;font-size:8px;
     font-weight:700;padding:4px;border-radius:4px;margin-bottom:8px}
   .band{display:flex;gap:22px;justify-content:center;align-items:flex-start;margin-bottom:12px}
@@ -167,10 +137,6 @@ export function printMap(){
     padding-left:2px;white-space:nowrap;overflow:hidden;border:1px solid rgba(20,25,40,.5);
     border-radius:3px;box-sizing:border-box}
   .run.chg{border:1.6px solid #b8002e;box-shadow:0 0 0 1px #fff}
-  .gut{flex:0 0 auto}
-  .olab{position:absolute;top:0;height:var(--rh);line-height:var(--rh);font-size:8.5px;font-weight:700;
-    color:#10151f;white-space:nowrap}
-  .olab.L{transform:translateX(-100%)}
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:#444;margin:12px 0 0}
   .lg i{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-2px;margin-right:4px}
   .lg i.dot{background-image:radial-gradient(rgba(10,20,40,.4) 1px,transparent 1.2px);background-size:5px 5px}
@@ -195,8 +161,8 @@ export function printMap(){
   // Landscape sheet sizes in inches, and the page margin.
   // Page 1 (the chapel) is zoomed to the largest size that fits the sheet; if the width is what
   // limits it, its rows are then made taller until it fills the height too (text size unchanged).
-  // Later pages (Kemper or John Barry Hall) keep page 1's row height and sit part of the way
-  // (PLAN_ROOM) from page 1's zoom towards filling their own sheet, centred both ways.
+  // Later pages (the balcony, then Kemper or John Barry Hall) keep page 1's row height and sit part
+  // of the way (PLAN_ROOM) from page 1's zoom towards filling their own sheet, centred both ways.
   // PLAN_ROOM: 0 = exactly the chapel's scale (Nick: too small), 1 = fill the sheet (too stretched).
   var SHEET={letter:[11,8.5],tabloid:[17,11],poster:[36,24]}, MARGIN=.35, BASE=14, PLAN_ROOM=0.5;
   function fitPages(v){

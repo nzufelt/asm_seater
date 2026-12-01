@@ -279,25 +279,28 @@ async function posterChecks(N, html) {
   check("poster: the key is at the bottom left of the chapel page",
     firstPage && firstPage.lastElementChild.classList.contains("legend"));
 
-  // Pages: the chapel on page 1, the plan's own room on page 2.
+  // Pages: one room each, main floor, balcony, then the plan's own room (Nick, 2026-12-01).
   const pages = [...doc.querySelectorAll(".page")].map(p => [...p.querySelectorAll("section h3")].map(h => h.textContent));
   const plan = N.get("planLabel")();
-  check("poster: page 1 is the chapel, page 2 is " + plan,
-    pages.length === 2 && pages[0].every(t => /Chapel/.test(t)) && pages[1].join() === plan, JSON.stringify(pages));
+  check("poster: one room per page: main floor, balcony, " + plan,
+    JSON.stringify(pages) === JSON.stringify([["Cochran Chapel \u2014 Main Floor"], ["Cochran Chapel \u2014 Balcony"], [plan]]),
+    JSON.stringify(pages));
   check("poster: 24×36 is the default size", doc.querySelector('option[value="poster"]').selected);
 
-  // Names: every run shows its full name (initial dropped, never trimmed) and count, either inside
-  // its bar or as a plain label beside its row. No bare counts, no shortened names.
+  // Names: every run shows its full name (initial dropped, never trimmed) and count inside its own
+  // bar. No labels beside rows, no bare counts, no shortened names.
   const S = N.get("S"), runsOf = N.get("runsOf"), advById = N.get("advById"), inPlan = N.get("areaInPlan");
   const want = [];
   for (const [id, a] of Object.entries(S.areas)) if (inPlan(id)) for (const r of a.rows)
     for (const run of runsOf(id, r)) want.push(advById(run.id).display.replace(/^[A-Z][a-z]?\.\s*/, "") + " " + run.n);
-  const shown = [...doc.querySelectorAll(".run, .olab")].map(e => e.textContent).filter(Boolean);
+  const shown = [...doc.querySelectorAll(".run")].map(e => e.textContent).filter(Boolean);
   check("poster: every run is labelled with its full name and count, once",
     JSON.stringify([...want].sort()) === JSON.stringify([...shown].sort()),
     `${want.length} runs, ${shown.length} labels; missing: ${want.filter(x => !shown.includes(x)).slice(0, 5).join(", ")}`);
-  check("poster: labels beside rows are plain text, not boxes",
-    [...doc.querySelectorAll(".olab")].every(e => !e.getAttribute("style").includes("background")));
+  check("poster: no labels beside rows", !doc.querySelector(".olab"));
+  const bars = [...doc.querySelectorAll(".run")].map(e => ({ n: +e.textContent.match(/(\d+)$/)[1], shrunk: /font-size/.test(e.getAttribute("style")) }));
+  check("poster: seats are wide enough that every run of 2+ seats shows its name at full size",
+    bars.every(b => b.n < 2 || !b.shrunk), `${bars.filter(b => b.n >= 2 && b.shrunk).length} of ${bars.filter(b => b.n >= 2).length} shrunk`);
   check("poster: every coloured bar uses dark text",
     [...doc.querySelectorAll(".run")].every(e => !/color:#ffffff/i.test(e.getAttribute("style"))));
 
@@ -312,14 +315,14 @@ async function posterChecks(N, html) {
              top: +((parseFloat(p.style.marginTop) || 0) * z / H).toFixed(3) };
   });
   f.remove();
-  const [c, k] = pg;
-  check("poster: the chapel page fills the sheet's height (zoom, then taller rows), without overflowing",
-    pg.length === 2 && c.h > 0.95 && c.h <= 1 && c.w <= 1 && c.rh >= 14, JSON.stringify(c));
-  // Nick: the chapel's exact scale made Kemper too small; filling its sheet looked stretched.
-  check("poster: the plan room's page is larger than the chapel's scale, same row height, centred both ways, fits",
-    k && k.rh === c.rh && k.z > c.z && k.w <= 1 && k.h <= 1 &&
-    Math.abs(k.left * 2 + k.w - 0.98) < 0.02 && Math.abs(k.top * 2 + k.h - 0.98) < 0.02,
-    JSON.stringify(k));
+  const [c, ...later] = pg;
+  check("poster: the main floor page fills the sheet's height (zoom, then taller rows), without overflowing",
+    pg.length === 3 && c.h > 0.95 && c.h <= 1 && c.w <= 1 && c.rh >= 14, JSON.stringify(c));
+  // Nick: the main floor's exact scale made Kemper too small; filling its sheet looked stretched.
+  check("poster: balcony and plan room pages are at least the main floor's scale, same row height, centred both ways, fit",
+    later.length === 2 && later.every(k => k.rh === c.rh && k.z >= c.z && k.w <= 1 && k.h <= 1 &&
+      Math.abs(k.left * 2 + k.w - 0.98) < 0.02 && Math.abs(k.top * 2 + k.h - 0.98) < 0.02),
+    JSON.stringify(later));
 }
 
 // Clicks a person would make, done identically in both apps, comparing the page and the shared
