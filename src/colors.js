@@ -64,13 +64,27 @@ export function adjacency(){
   });
   return adj;
 }
-export function assignColors(){
+// The working map's colours. The shade choice itself is in shadeMap, shared with the poster.
+export function assignColors(){COLORS=shadeMap(shadesFor);}
+// The poster uses only shades light enough for dark text, so every label reads the same way.
+// Lightness steps are tried per grade, since blue and yellow get light enough at different points.
+export function lightShadesFor(key){
+  const [hh,s]=hexToHsl(BRAND[key]||BRAND.none);
+  const sat=Math.min(0.92,Math.max(0.30,s));
+  const ok=[];
+  for(let l=0.50;l<=0.861;l+=0.03){const c=hslToHex(hh,sat,l);if(inkOn(c)!=="#ffffff")ok.push(c);}
+  if(ok.length<=4)return ok;
+  return [0,1,2,3].map(i=>ok[Math.round(i*(ok.length-1)/3)]);   // four, evenly spread
+}
+export function posterColors(){return shadeMap(lightShadesFor);}
+// Each advisory gets the shade of its grade furthest in lightness from its neighbours' shades.
+export function shadeMap(shadesOf){
   const adj=adjacency();
   const byGrade={};
   S.advisories.forEach(a=>{const k=gradeKey(a);(byGrade[k]=byGrade[k]||[]).push(a);});
-  COLORS={};
+  const COLORS={};
   Object.keys(byGrade).forEach(k=>{
-    const shades=shadesFor(k), lum=shades.map(c=>luminance(c));
+    const shades=shadesOf(k), lum=shades.map(c=>luminance(c));
     const list=byGrade[k].slice().sort((x,y)=>
       ((adj[y.id]||{size:0}).size||0)-((adj[x.id]||{size:0}).size||0));
     const used={};
@@ -89,6 +103,7 @@ export function assignColors(){
       COLORS[a.id]={bg:pick,fg:inkOn(pick),grade:k};
     });
   });
+  return COLORS;
 }
 export function colorFor(id){return (COLORS[id]||{}).bg||"#9aa3b2";}
 export function inkFor(id){return (COLORS[id]||{}).fg||"#10151f";}
