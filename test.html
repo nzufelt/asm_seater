@@ -131,6 +131,9 @@ const bodyHTML = app => {
   // them separately (auditChecks).
   b.querySelectorAll(".rowlab.audit").forEach(e => { e.className = "rowlab"; e.removeAttribute("title"); });
   b.querySelectorAll(".pill.audit").forEach(e => e.remove());
+  // Exception: map labels of advisories that share a surname keep the initial ("B. Veskwick 4";
+  // Nick, 2026-12-01). Legacy labels never start with one. Strip it here; initialChecks checks it.
+  b.querySelectorAll(".runlabel").forEach(e => { e.textContent = e.textContent.replace(/^[A-Z][a-z]?\. /, ""); });
   return b.innerHTML;
 };
 const popupsFrom = (app, fn) => { app.w.__popups.length = 0; fn(); return app.w.__popups.map(p => p.html).join("\n<!--next window-->\n"); };
@@ -165,6 +168,7 @@ async function run() {
 
     same("rendered page after opening", ...both(L, N, bodyHTML));
     auditChecks(N);
+    await initialChecks(N);
     same("colours", ...both(L, N, a => JSON.stringify(a.get("COLORS"))));
     same("save payload (ignoring savedAt)", ...both(L, N, a => { const p = clone(a.get("docPayload")()); delete p.savedAt; return JSON.stringify(p); }));
 
@@ -243,6 +247,38 @@ function auditChecks(N) {
     marked.length > 0 && marked.every(t => /^Full row: /.test(t)), JSON.stringify(marked.slice(0, 3)));
 }
 
+// Advisories that share a surname, worked out here independently of src/util.js: they show their
+// initial on the working map, the poster and the alpha list (Nick, 2026-12-01).
+const surnameOf = d => d.replace(/^[A-Z][a-z]?\.\s*/, "");
+function sharedSurnames(N) {
+  const n = {};
+  N.get("S").advisories.filter(a => a.type !== "reserved").forEach(a => { const s = surnameOf(a.display).toLowerCase(); n[s] = (n[s] || 0) + 1; });
+  return new Set(Object.keys(n).filter(s => n[s] > 1));
+}
+// The poster's name for an advisory: the display name as written for a shared surname, else the surname.
+const posterNameOf = (N, a) => sharedSurnames(N).has(surnameOf(a.display).toLowerCase()) ? a.display : surnameOf(a.display);
+async function initialChecks(N) {
+  const S = N.get("S"), shared = sharedSurnames(N);
+  const sharers = S.advisories.filter(a => a.type !== "reserved" && shared.has(surnameOf(a.display).toLowerCase()));
+  check(`shared surnames: the fixture has some (${shared.size})`, shared.size > 0 && sharers.every(a => /^[A-Z][a-z]?\. /.test(a.display)));
+  // Map labels are cut to 9 letters after the initial.
+  const cut = new Set([...shared].map(s => s.slice(0, 9)));
+  const labels = [...N.d.querySelectorAll(".runlabel")].map(e => e.textContent).filter(Boolean);
+  const bad = labels.filter(t => { const m = t.match(/^([A-Z][a-z]?\. )?(.*) \d+$/);
+    return !m || !!m[1] !== cut.has(m[2].toLowerCase()); });
+  check("working map: labels show the initial exactly when the surname is shared",
+    labels.some(t => /^[A-Z][a-z]?\. /.test(t)) && bad.length === 0, `${labels.length} labels; wrong: ${bad.slice(0, 3).join(", ")}`);
+  // Alpha list: the initial shows for a shared surname even when the initial field is empty.
+  const saved = sharers.map(a => [a, a.initial]);
+  sharers.forEach(a => { a.initial = ""; });
+  const doc = new DOMParser().parseFromString(popupsFrom(N, () => N.get("alphaList")()), "text/html");
+  saved.forEach(([a, i]) => { a.initial = i; });
+  const lines = [...doc.querySelectorAll(".ln .nm")].map(e => e.textContent.replace(/\s*\(also [^)]*\)\s*$/, ""));
+  const missing = sharers.filter(a => !lines.includes(surnameOf(a.display) + ", " + a.display.match(/^([A-Z][a-z]?)\./)[1]));
+  check("alpha list: a shared surname shows its initial, even with the initial field empty",
+    sharers.length > 0 && missing.length === 0, missing.map(a => a.id).join(", "));
+}
+
 // The alpha list: the same people and rows as legacy (PG folded into 12th; rows written short),
 // four columns, alphabetical; one page, centred, fitting its sheet (Nick, 2026-12-01).
 // Rows are compared as sets of seats-rows, so "Kmp 25 & Kmp 24" (legacy) equals "Kmp 24, 25" (new).
@@ -306,7 +342,7 @@ function versionChecks(N, doc) {
   const S = N.get("S"), runsOf = N.get("runsOf"), advById = N.get("advById"), inPlan = N.get("areaInPlan");
   const names = new Set();
   for (const [id, a] of Object.entries(S.areas)) if (inPlan(id)) for (const r of a.rows)
-    for (const run of runsOf(id, r)) names.add(advById(run.id).display.replace(/^[A-Z][a-z]?\.\s*/, "") + " " + run.n);
+    for (const run of runsOf(id, r)) names.add(posterNameOf(N, advById(run.id)) + " " + run.n);
   const geo = v => JSON.stringify(bars(v).map(e => e.style.left + "/" + e.style.width));
   check("poster: all four versions lay out identically", [2, 3, 4].every(v => geo(v) === geo(1)));
   const ab1 = bars(1).filter(e => e.classList.contains("abbr")), ab2 = bars(2).filter(e => e.classList.contains("abbr"));
@@ -349,7 +385,7 @@ async function posterChecks(N, html) {
   const S = N.get("S"), runsOf = N.get("runsOf"), advById = N.get("advById"), inPlan = N.get("areaInPlan");
   const want = [];
   for (const [id, a] of Object.entries(S.areas)) if (inPlan(id)) for (const r of a.rows)
-    for (const run of runsOf(id, r)) want.push({ name: advById(run.id).display.replace(/^[A-Z][a-z]?\.\s*/, ""), n: run.n });
+    for (const run of runsOf(id, r)) want.push({ name: posterNameOf(N, advById(run.id)), n: run.n });
   const bars = [...doc.querySelectorAll(".run")];
   check("poster: one bar per run, every bar labelled", bars.length === want.length && bars.every(e => e.textContent),
     `${want.length} runs, ${bars.length} bars, ${bars.filter(e => !e.textContent).length} unlabelled`);

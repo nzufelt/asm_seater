@@ -3,13 +3,11 @@ import {run} from "./cards.js";
 import {BRAND, GRADE_LABEL, gradeKey, posterColors} from "./colors.js";
 import {isChair, planVenues, runsOf, seatsInPlan, venuePlan} from "./layout.js";
 import {S} from "./state.js";
-import {advById, esc, key} from "./util.js";
+import {advById, esc, key, labelName} from "./util.js";
 import {compareDoc, diffFor} from "./versions.js";
 
 
 /* ============================ printable map ============================ */
-// The poster never trims a name: drop a leading initial only (shortName also cuts to 9 letters).
-function posterName(display){return String(display).replace(/^[A-Z][a-z]?\.\s*/,"");}
 // Width of a label in the poster's run font, so "does it fit?" is measured, not guessed.
 let measureCtx=null;
 function textWidth(t){
@@ -29,7 +27,9 @@ export function printMap(){
   // size, centred. Each band of a room (wings, blocks, benches...) gets its own seat width, just wide
   // enough for its labels.
   const SHORT=2, BASE_FONT=8.5;
-  const nameOf=id=>posterName((advById(id)||{display:"?"}).display);
+  // The poster never trims a name (shortName cuts to 9 letters): the surname, with the initial
+  // when another advisory shares it.
+  const nameOf=id=>labelName(advById(id)||{display:"?"});
   const leadOf=(a,r)=>{const pad=Math.max.apply(null,a.rows.map(x=>x.seats))-r.seats;
     return a.align==="center"?Math.floor(pad/2):(a.align==="right"?pad:0);};
   const analysed=new Map();                // area id -> per row: [{run, at, txt, full, joined, up}]

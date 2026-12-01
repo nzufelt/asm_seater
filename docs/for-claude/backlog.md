@@ -121,8 +121,10 @@ hand-maintained data that would go stale.
 
 ## 6. Map view
 
-- Show the initial when two advisories share a surname ("K. Alvarez", not "Alvarez").
-  Applies to the working map **and** the printed map.
+- ~~Show the initial when two advisories share a surname ("K. Alvarez", not "Alvarez").~~ Done
+  (2026-12-01) on the working map, the poster and the alpha list: the name's own prefix is kept
+  ("Fd." when two share a first letter), falling back to the initial field. `labelName` and
+  `sharesSurname` in `src/util.js`; `initialChecks` in `test.html`.
 - Show capacity per run in the working map only: "Okonkwo: 2/7" and "Okonkwo: 5/7".
   Not on the printed map.
 - **Pillars**: fixed in the same place every term. Model as a blocked seat type in the layout,

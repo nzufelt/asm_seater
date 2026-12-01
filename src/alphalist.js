@@ -1,6 +1,6 @@
 // The printable alpha list.
 import {S} from "./state.js";
-import {esc, gradeCmp, gradesOf} from "./util.js";
+import {esc, gradeCmp, gradesOf, initialOf, sharesSurname} from "./util.js";
 import {compareDoc, diffFor, diffSummary, rowsFor} from "./versions.js";
 
 export let alphaWin=null;
@@ -91,10 +91,12 @@ export function alphaList(){
     groups[g].sort((p,q)=>lastName(p.a.display).localeCompare(lastName(q.a.display)))
       .forEach(({a,d,gs,state})=>{
         const other=gs.filter(x=>x!==g);
-        let name=esc(lastName(a.display))+(a.initial?", "+esc(a.initial):"");
+        // The initial field, or for a shared surname the initial in the name (Nick, 2026-12-01).
+        const ini=a.initial||(sharesSurname(a)?initialOf(a):"");
+        let name=esc(lastName(a.display))+(ini?", "+esc(ini):"");
         if(compareDoc&&d.renamed)
           name='<del>'+esc(lastName(d.oldName))+'</del> <span class="new">'+esc(lastName(a.display))+'</span>'+
-               (a.initial?", "+esc(a.initial):"");
+               (ini?", "+esc(ini):"");
         let rows=esc(d.rows);
         if(compareDoc&&state==="changed"&&d.moved)
           rows='<del>'+esc(d.oldRows)+'</del> <span class="new">'+esc(d.rows)+'</span>';

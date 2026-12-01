@@ -5,7 +5,7 @@ import {areaInPlan, isChair, planHasAlternate, rowAudit, rowOf, runsOf, seatsInP
 import {focusSelection, renderSide, updateWire} from "./sidebar.js";
 import {activePlan, armed, commit, curVenue, mode, S, sel, setActivePlan, setArmed, setCurVenue, setMode, setSel, showLabels, SZ} from "./state.js";
 import {renderAll, status} from "./ui.js";
-import {advById, esc, key, plural} from "./util.js";
+import {advById, esc, initialOf, key, plural, sharesSurname} from "./util.js";
 
 export let painting=false;
 export let eraseMode=false;
@@ -185,7 +185,9 @@ export function addRunLabels(sc,areaId,row){
     el.style.color=inkFor(run.id);
     el.style.left=(run.start*(SZ+2))+"px";
     el.style.width=(run.n*(SZ+2)-2)+"px";
-    if(showLabels)el.textContent=shortName(a.display)+" "+run.n;
+    // A shared surname keeps its initial: "B. Veskwick 4" (Nick, 2026-12-01).
+    const ini=sharesSurname(a)?initialOf(a):"";
+    if(showLabels)el.textContent=(ini?ini+". ":"")+shortName(a.display)+" "+run.n;
     sc.appendChild(el);
   });
 }

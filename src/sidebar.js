@@ -5,7 +5,7 @@ import {areaInPlan, planVenues, seatsInPlan} from "./layout.js";
 import {renderMap} from "./seatmap.js";
 import {commit, curVenue, reqs, S, sel, setCurVenue, setSel} from "./state.js";
 import {status} from "./ui.js";
-import {advById, dl, esc, gradeCmp, gradesOf, plural, slug} from "./util.js";
+import {advById, dl, esc, gradeCmp, gradesOf, initialOf, plural, slug} from "./util.js";
 
 
 /* ============================ sidebar ============================ */
@@ -183,11 +183,6 @@ export function csvTemplate(){
   status("Template downloaded. The Count column includes the advisor.");
 }
 
-export function initialOf(a){
-  if(a.initial)return a.initial;
-  const m=String(a.display||"").match(/^([A-Za-z][a-z]?)\.\s/);
-  return m?m[1]:"";
-}
 export function csvCell(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 export function exportRosterCsv(){
   const rows=S.advisories.filter(a=>a.type!=="reserved")
