@@ -47,6 +47,10 @@ GitHub Pages serves these files as they are.
 
 ## Working style here
 
+How Nick likes to work, the privacy workflow, and what earlier sessions learned (keep it current):
+
+@docs/for-nick/working-with-claude.md
+
 - Small commits, one concern each. The owner reviews diffs rather than descriptions.
 - Do not refactor adjacent code while fixing something. Say what you noticed instead.
 - When a constraint cannot be satisfied, report it. Do not silently relax it — a previous
