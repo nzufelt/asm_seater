@@ -189,7 +189,9 @@ async function run() {
     }
 
     same("alpha list", ...both(L, N, a => popupsFrom(a, () => a.get("alphaList")())));
-    same("printed map", ...both(L, N, a => popupsFrom(a, () => a.get("printMap")())));
+    // Exception: the printed map changes on purpose (poster round 1, backlog item 1), so it is no
+    // longer compared with legacy. It is checked against what Nick agreed instead.
+    posterChecks(N, popupsFrom(N, () => N.get("printMap")()));
     const [cl, cn] = await Promise.all([L, N].map(a => blobsFrom(a, () => a.get("exportRosterCsv")())));
     same("roster CSV export", cl.join(), cn.join());
 
@@ -211,6 +213,16 @@ async function run() {
   s.className = fail ? "fail" : "pass";
   document.title = (fail ? "FAIL " : "PASS ") + "ASM tests";
   window.__results = { pass, fail };
+}
+
+// The poster as agreed with Nick (backlog item 1, round 1).
+function posterChecks(N, html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const key = doc.querySelector(".legend").textContent;
+  check("poster key: grade labels only, no colour names",
+    /12th \/ PG/.test(key) && !/PA Blue|Orange Accent|Green Accent|Abbot Blue/.test(key), key);
+  check("poster key: no “empty seat” or “loose chair”", !/empty seat|loose chair/.test(key), key);
+  check("poster: no footer sentence", !/Squares are fixed seats/.test(html));
 }
 
 // Clicks a person would make, done identically in both apps, comparing the page and the shared

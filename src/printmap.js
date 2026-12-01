@@ -1,6 +1,6 @@
 // The printable poster map.
 import {run} from "./cards.js";
-import {BRAND, BRAND_NAME, COLORS, GRADE_LABEL, gradeKey} from "./colors.js";
+import {BRAND, COLORS, GRADE_LABEL, gradeKey} from "./colors.js";
 import {isChair, planLabel, planVenues, runsOf, seatsInPlan} from "./layout.js";
 import {shortName} from "./seatmap.js";
 import {S} from "./state.js";
@@ -20,10 +20,7 @@ export function printMap(){
   S.advisories.forEach(a=>{if(seatsInPlan(a.id))seen[gradeKey(a)]=true;});
   let legend='';
   ["12","11","10","9","mixed","none"].forEach(k=>{if(!seen[k])return;
-    legend+=`<span class="lg"><i style="background:${BRAND[k]}"></i>`+
-            `${esc(GRADE_LABEL[k])} \u2014 ${esc(BRAND_NAME[k])}</span>`;});
-  legend+='<span class="lg"><i class="empty"></i>empty seat</span>';
-  legend+='<span class="lg"><i class="chairlg"></i>loose chair</span>';
+    legend+=`<span class="lg"><i style="background:${BRAND[k]}"></i>${esc(GRADE_LABEL[k])}</span>`;});
   if(diffOn)legend+=`<span class="lg"><i class="chg"></i>changed since ${esc(compareDoc.name)}</span>`;
 
   let body='';
@@ -121,10 +118,7 @@ export function printMap(){
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5px;color:#444;margin:0 0 6px}
   .lg i{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-2px;margin-right:4px}
   .lg i.dot{background-image:radial-gradient(rgba(10,20,40,.4) 1px,transparent 1.2px);background-size:5px 5px}
-  .lg i.empty{background:#fff;border:1px dashed #ccd2e0}
-  .lg i.chairlg{background:#e8ebf2;border-radius:50%}
   .lg i.chg{background:#fff;border:1.6px solid #b8002e}
-  .foot{margin-top:10px;font-size:8px;color:#888}
   .noprint button,.noprint select{font:inherit;font-size:13px;padding:6px 12px;margin-right:8px;
     border-radius:7px;border:1px solid #c3c8d4;background:#fff;cursor:pointer}
   #sheet{zoom:1;transform-origin:top left}
@@ -142,9 +136,7 @@ export function printMap(){
     diffOn?" \u00b7 changes since "+esc(compareDoc.name)+" outlined in red":""}</p>
   <div class="legend">${legend}</div>
   ${body}
-  </div><div class="foot">Squares are fixed seats, circles are loose chairs, dashed outlines are unassigned.
-  Each advisory is outlined and labeled with its count. Colors follow the Andover palette by grade;
-  Each grade has its own color from the Andover palette.</div>
+  </div>
   <script>function setSize(v){
   var m={letter:"letter landscape",tabloid:"11in 17in landscape",poster:"24in 36in landscape"};
   var z={letter:1,tabloid:1.45,poster:2.4};
