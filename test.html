@@ -127,6 +127,10 @@ const bodyHTML = app => {
   while (walk.nextNode()) dead.push(walk.currentNode);
   dead.forEach(c => c.remove());
   [...b.childNodes].forEach(n => { if (n.nodeType === 3 && !n.textContent.trim()) n.remove(); });
+  // Exception: row audits (Nick, 2026-12-01) are new; legacy has none. Strip them here and check
+  // them separately (auditChecks).
+  b.querySelectorAll(".rowlab.audit").forEach(e => { e.className = "rowlab"; e.removeAttribute("title"); });
+  b.querySelectorAll(".pill.audit").forEach(e => e.remove());
   return b.innerHTML;
 };
 const popupsFrom = (app, fn) => { app.w.__popups.length = 0; fn(); return app.w.__popups.map(p => p.html).join("\n<!--next window-->\n"); };
@@ -160,6 +164,7 @@ async function run() {
     for (const app of [L, N]) guard(`${app.name}: open ${fx}`, () => app.get("openFile")(clone(F.baseline), fx + ".json"));
 
     same("rendered page after opening", ...both(L, N, bodyHTML));
+    auditChecks(N);
     same("colours", ...both(L, N, a => JSON.stringify(a.get("COLORS"))));
     same("save payload (ignoring savedAt)", ...both(L, N, a => { const p = clone(a.get("docPayload")()); delete p.savedAt; return JSON.stringify(p); }));
 
@@ -215,6 +220,27 @@ async function run() {
   s.className = fail ? "fail" : "pass";
   document.title = (fail ? "FAIL " : "PASS ") + "ASM tests";
   window.__results = { pass, fail };
+}
+
+// Row audits, worked out here independently of src/layout.js: chapel main floor and Kemper's side
+// blocks; a full row with 3+ advisories, or an advisory with one seat in it.
+function auditChecks(N) {
+  const S = N.get("S"), runsOf = N.get("runsOf"), rowAudit = N.get("rowAudit");
+  const want = [], got = [];
+  for (const [id, a] of Object.entries(S.areas)) for (const r of a.rows) {
+    const inScope = a.group === "chapel-main" || id === "K-L" || id === "K-R";
+    const runs = runsOf(id, r), per = {};
+    runs.forEach(x => { per[x.id] = (per[x.id] || 0) + x.n; });
+    const full = runs.reduce((t, x) => t + x.n, 0) === r.seats;
+    const bad = Object.keys(per).length >= 3 || Object.values(per).some(n => n === 1);
+    if (inScope && full && bad) want.push(id + "|" + r.label);
+    if (rowAudit(id, r)) got.push(id + "|" + r.label);
+  }
+  check(`row audits: exactly the full rows with 3+ advisories or a one-seat advisory (${want.length})`,
+    want.length > 0 && JSON.stringify(want) === JSON.stringify(got), `expected ${want.join(", ")}; got ${got.join(", ")}`);
+  const marked = [...N.d.querySelectorAll(".rowlab.audit")].map(e => e.title);
+  check("row audits: flagged rows in the room on screen are marked, with the reason as a tooltip",
+    marked.length > 0 && marked.every(t => /^Full row: /.test(t)), JSON.stringify(marked.slice(0, 3)));
 }
 
 // The alpha list: content identical to legacy (grades, names, rows, order); layout as agreed.

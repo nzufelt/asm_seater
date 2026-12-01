@@ -46,6 +46,23 @@ export function runsOf(areaId,row){
   }
   return out.filter(r=>r.id);
 }
+// Row audit (Nick, 2026-12-01): rows that need a second look on the working map. Checked rows:
+// the chapel main floor, and Kemper's side blocks. A row is flagged when it is full AND it holds
+// 3 or more advisories, or an advisory has a single seat in it (at least two per advisory per row,
+// at most two advisories per row). Returns a sentence for the tooltip, or "" when the row is fine.
+export const AUDIT_GROUPS=["chapel-main"], AUDIT_AREAS=["K-L","K-R"];
+export function rowAudit(areaId,row){
+  const a=S.areas[areaId];
+  if(!a||!(AUDIT_GROUPS.includes(a.group)||AUDIT_AREAS.includes(areaId)))return "";
+  const runs=runsOf(areaId,row);
+  if(runs.reduce((t,r)=>t+r.n,0)<row.seats)return "";          // only full rows
+  const per={};runs.forEach(r=>{per[r.id]=(per[r.id]||0)+r.n;});
+  const ids=Object.keys(per), single=ids.filter(id=>per[id]===1), probs=[];
+  if(ids.length>=3)probs.push(ids.length+" advisories in this row (at most 2)");
+  if(single.length)probs.push(single.length===1?"an advisory with a single seat in this row"
+                                                 :single.length+" advisories with a single seat in this row");
+  return probs.length?"Full row: "+probs.join("; ")+".":"";
+}
 export function seatNote(row,run){
   if(!rowHasChairs(row))return "";
   const pew=run.n-run.chairs;

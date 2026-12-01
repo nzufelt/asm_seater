@@ -108,6 +108,10 @@ input[type=file]{display:none}
 .rowline.gapAfter::after{content:"";position:absolute;left:30px;right:0;bottom:-9px;
   border-top:1px dashed var(--muted);opacity:.55}
 .rowlab{width:30px;text-align:right;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex:0 0 auto}
+/* row audit: a full row with 3+ advisories or a one-seat advisory; reason in the tooltip */
+.rowlab.audit{color:var(--over);font-weight:700;cursor:help}
+.rowlab.audit::before{content:"\26A0  "}
+.pill.audit{background:rgba(212,63,63,.18)}
 .seatbox{display:flex}
 .seatcol{display:flex;justify-content:center;flex:0 0 auto}
 .block{flex:0 0 auto}

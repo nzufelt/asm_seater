@@ -1,7 +1,7 @@
 // The working seat map and painting seats.
 import {run} from "./cards.js";
 import {colorFor, inkFor} from "./colors.js";
-import {areaInPlan, isChair, planHasAlternate, rowOf, runsOf, seatsInPlan, sharedSeats, venuePlan} from "./layout.js";
+import {areaInPlan, isChair, planHasAlternate, rowAudit, rowOf, runsOf, seatsInPlan, sharedSeats, venuePlan} from "./layout.js";
 import {focusSelection, renderSide, updateWire} from "./sidebar.js";
 import {activePlan, armed, commit, curVenue, mode, S, sel, setActivePlan, setArmed, setCurVenue, setMode, setSel, showLabels, SZ} from "./state.js";
 import {renderAll, status} from "./ui.js";
@@ -121,6 +121,8 @@ export function blockEl(id,a,colSeats){
     const line=document.createElement("div");
     line.className="rowline"+(r.gapAfter?" gapAfter":"");
     const lab=document.createElement("div");lab.className="rowlab";lab.textContent=r.label;
+    const audit=rowAudit(id,r);
+    if(audit){lab.classList.add("audit");lab.title=audit;}
     line.appendChild(lab);
     const col=document.createElement("div");col.className="seatcol";
     col.style.width=colW+"px";
@@ -310,6 +312,9 @@ export function updateStatus(){
         `${esc(nameB)}: ${onlyB} of ${onlyA} seated \u2014 incomplete</span>`;
     }
   }
+  let audits=0;
+  Object.entries(S.areas).forEach(([id,a])=>{if(areaInPlan(id))a.rows.forEach(r=>{if(rowAudit(id,r))audits++;});});
+  if(audits)alt+=`<span class="pill audit">\u26a0 ${plural(audits,"row")} to check</span>`;
   status(`<span class="pill">${tot} seats assigned</span>
     <span class="pill">${short} not yet full</span>
     <span class="pill">${over} over</span>${alt}
